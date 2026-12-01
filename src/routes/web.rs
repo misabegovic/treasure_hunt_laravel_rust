@@ -2,12 +2,17 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
-use crate::http::handlers::{adventures, dashboard, hunts, pages, sessions};
+use crate::http::handlers::{
+    adventures, dashboard, hunts, leaderboard, pages, sessions, stats, team_invite_codes, team_memberships, teams,
+};
 
 pub fn routes(route: &mut Router) {
     route.get("/", pages::index);
     route.redirect("/home", "/");
     route.get("/hunts/{hunt}", hunts::show);
+    route.get("/leaderboard", leaderboard::index);
+    route.get("/stats", stats::index);
+    route.get("/stats.json", stats::index);
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", sessions::create);
@@ -17,6 +22,13 @@ pub fn routes(route: &mut Router) {
 
     route.middleware(Authenticate).group(|route| {
         route.get("/dashboard", dashboard::show);
+
+        route.get("/team", teams::show);
+        route.get("/team/new", teams::create);
+        route.post("/team", teams::store);
+        route.post("/team/join", team_memberships::store);
+        route.delete("/team/leave", team_memberships::destroy);
+        route.post("/team/regenerate_code", team_invite_codes::store);
 
         route.post("/hunts/{hunt}/adventures", hunts::adventures::store);
         route.get("/adventures/{adventure}", adventures::show);

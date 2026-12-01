@@ -37,3 +37,12 @@ The schema is a fresh design, not data-compatible with the Rails database:
 - **Kept but unused, as in Rails:** `Location::record_player_claim` (the claim-learning average) and user flagging (`flagged_at`). Rails never calls the first and never sets the second. Admin can still unflag (Phase 4).
 - **Adventure ownership:** another player's adventure answers `404`, like Rails' scoped `find`. Admins may open any adventure.
 - **Stimulus controllers became small vanilla modules** (`resources/js/adventure.js`, `toasts.js`, `toggles.js`) wired through `data-*` attributes. Data reaches scripts through `tojson` in single-quoted attributes. MiniJinja's `js` filter emits a JavaScript expression, not JSON, so it can't be used there.
+
+## D-005: Teams, leaderboard and stats (2026-12-01)
+
+- **Team routes keep the Rails URLs** (`/team`, `/team/new`, `POST /team/join`, `DELETE /team/leave`, `POST /team/regenerate_code`), with handlers split into `teams`, `team_memberships` and `team_invite_codes`.
+- **Membership is a `team_memberships` join table** (`Team::members`, a belongs-to-many), with a unique index on `user_id` so a user can belong to only one team. Team names are unique regardless of case, enforced by a `lower(name)` unique index and checked in the handler. PostgreSQL's `unique` validation rule compares text exactly.
+- **Joining a team merges progress** with teammates' in-progress adventures on the same hunts (`actions::claims::sync_new_member`), and **claims propagate** to teammates, as in Rails. A team with a completed adventure is locked: nobody can leave it.
+- **The leaderboard** ranks each team (or solo player) by its best adventure per hunt (most clues solved, earliest progress breaks ties), with five entries per page and independent `page_<hunt id>` parameters. The signed-in player's entry is pinned below the page when it isn't on it.
+- **`/stats` and `/stats.json`** serve the same JSON, cached for five minutes with `cache::remember`. As in Rails, no page currently consumes it.
+- Turbo's `data-turbo-confirm` and the inline clipboard script became `data-confirm` and `data-copy` attributes, handled in `resources/js/forms.js`.
