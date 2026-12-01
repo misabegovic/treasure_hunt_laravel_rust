@@ -1,7 +1,98 @@
 {% extends "layouts.app" %}
+{% from "components" import route_progress, arrow %}
 
 {% block content %}
-<div class="max-w-4xl mx-auto px-5 sm:px-8 py-12">
-    <h1 class="font-serif italic text-3xl">Welcome, {{ current_user_name }}.</h1>
+<div class="min-h-dvh bg-warm-900 text-white antialiased font-sans relative overflow-hidden isolate">
+    {# Subtle map grid backdrop #}
+    <div class="absolute inset-0 opacity-[0.05] [background-image:linear-gradient(to_right,white_1px,transparent_1px),linear-gradient(to_bottom,white_1px,transparent_1px)] [background-size:48px_48px] pointer-events-none" aria-hidden="true"></div>
+    <div class="absolute inset-0 [background-image:radial-gradient(ellipse_at_center,transparent_40%,rgba(28,25,23,0.8)_100%)] pointer-events-none" aria-hidden="true"></div>
+    <div class="absolute -top-32 -right-32 size-[26rem] rounded-full bg-ruby-600/20 blur-[140px] pointer-events-none" aria-hidden="true"></div>
+
+    <div class="relative max-w-5xl mx-auto px-5 sm:px-8 py-10 sm:py-14">
+        {# Map header #}
+        <div class="flex items-start justify-between mb-10 sm:mb-14 flex-wrap gap-4">
+            <div>
+                <p class="font-mono text-[10px] uppercase tracking-[0.3em] text-ruby-400 mb-2">{{ conference.city }} · Two routes · Two rewards</p>
+                <h1 class="font-serif italic text-3xl sm:text-4xl tracking-tight">Greetings, {{ greeting }}.</h1>
+                <p class="mt-2 text-sm text-white/55 max-w-[55ch] text-pretty">Each route ends at its own X. One holds €3,000 in the chest. The other holds something sweet. You won't know which is which until you reach the end.</p>
+            </div>
+            {% if not team %}
+                <a href="/team/new" class="text-xs font-medium text-ruby-300 hover:text-ruby-200">Join crew →</a>
+            {% endif %}
+        </div>
+
+        {# Parallel routes #}
+        <div class="grid lg:grid-cols-2 gap-6 sm:gap-8">
+            {% for route in routes %}
+                {% set active = route.state == "active" %}
+                {% set done = route.state == "done" %}
+                <article class="relative rounded-3xl bg-white/[0.025] ring-1 {{ 'ring-ruby-500/40' if active else 'ring-white/10' }} p-6 sm:p-7 overflow-hidden">
+                    {% if active %}
+                        <div class="absolute -inset-x-10 -top-20 h-40 bg-ruby-500/15 blur-3xl pointer-events-none" aria-hidden="true"></div>
+                    {% endif %}
+
+                    <div class="relative">
+                        <div class="flex items-baseline gap-3 mb-2 flex-wrap">
+                            <p class="font-mono text-[10px] uppercase tracking-[0.3em] {{ 'text-ruby-300' if active else ('text-accent' if done else 'text-white/40') }}">
+                                Route {{ route.numeral }} · {{ 'Currently exploring' if active else ('Cleared' if done else 'Awaiting') }}
+                            </p>
+                            {% if active %}
+                                <span class="font-mono text-[10px] tabular-nums text-ruby-300/70">{{ route.progress.pct }}%</span>
+                            {% endif %}
+                        </div>
+                        <h2 class="font-serif italic text-2xl sm:text-3xl text-white text-balance mb-2">{{ route.hunt.name }}</h2>
+                        {% if route.hunt.description %}
+                            <p class="text-sm text-white/55 line-clamp-2 text-pretty mb-6">{{ route.hunt.description }}</p>
+                        {% else %}
+                            <div class="mb-6"></div>
+                        {% endif %}
+
+                        <div class="mb-3">
+                            {{ route_progress(route.progress, route.hunt.name ~ " progress", active=active, done=done, glow=active) }}
+                        </div>
+
+                        <div class="flex items-center justify-between gap-3 mb-6 font-mono text-[10px] uppercase tracking-widest text-white/40 tabular-nums">
+                            <span>Start</span>
+                            <span class="truncate">{% if route.adventure_id %}{{ route.progress.solved }} of {% endif %}{{ route.progress.total|pluralize("clue") }}</span>
+                            <span class="{{ 'text-accent' if done else 'text-ruby-300/70' }}">{{ 'Reached X' if done else 'X · ?' }}</span>
+                        </div>
+
+                        {% if active %}
+                            <a href="/adventures/{{ route.adventure_id }}" class="group inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold bg-ruby-500 text-white rounded-lg hover:bg-ruby-400 transition-colors ring-1 ring-ruby-500">
+                                Resume {{ arrow() }}
+                            </a>
+                        {% elif done %}
+                            <a href="/hunts/{{ route.hunt.id }}" class="inline-flex items-center gap-1.5 text-sm font-semibold text-accent hover:text-accent-light">
+                                Revisit {{ arrow() }}
+                            </a>
+                        {% else %}
+                            <a href="/hunts/{{ route.hunt.id }}" class="group inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-white/85 hover:text-white rounded-lg ring-1 ring-white/15 hover:ring-white/30 hover:bg-white/5 transition-all">
+                                Set out {{ arrow() }}
+                            </a>
+                        {% endif %}
+                    </div>
+                </article>
+            {% endfor %}
+        </div>
+
+        {# Fellow explorers #}
+        {% if explorers %}
+            <aside class="mt-12 sm:mt-16 pt-10 border-t border-white/10">
+                <div class="flex items-baseline justify-between mb-5">
+                    <p class="font-mono text-[10px] uppercase tracking-[0.3em] text-white/50">Fellow explorers</p>
+                    <a href="/leaderboard" class="font-mono text-[10px] uppercase tracking-wider text-white/50 hover:text-white">Full →</a>
+                </div>
+                <ul role="list" class="grid sm:grid-cols-2 gap-x-8 gap-y-1.5">
+                    {% for entry in explorers %}
+                        <li class="flex items-baseline gap-3 py-1">
+                            <span class="font-mono text-xs tabular-nums w-6 {{ 'text-ruby-300' if loop.index <= 3 else 'text-white/40' }}">{{ loop.index|pad2 }}</span>
+                            <span class="font-serif italic flex-1 truncate {{ 'text-ruby-300' if entry.is_current else 'text-white/85' }}">{{ entry.name }}{% if entry.is_current %} (you){% endif %}</span>
+                            <span class="font-mono text-xs text-white/50 tabular-nums">{{ entry.total_solved }}</span>
+                        </li>
+                    {% endfor %}
+                </ul>
+            </aside>
+        {% endif %}
+    </div>
 </div>
 {% endblock %}

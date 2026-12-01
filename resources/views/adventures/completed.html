@@ -1,0 +1,89 @@
+{# Completion banner #}
+<section class="relative rounded-3xl bg-linear-to-br from-ruby-700 via-ruby-600 to-ruby-700 p-6 sm:p-8 text-center mb-6 ring-1 ring-ruby-400/40 shadow-[0_30px_80px_-20px_rgba(227,8,24,0.5)] overflow-hidden">
+    <div class="absolute inset-0 [background-image:radial-gradient(ellipse_at_top,rgba(255,255,255,0.15),transparent_50%)] pointer-events-none" aria-hidden="true"></div>
+    <div class="relative">
+        <p class="font-mono text-[10px] uppercase tracking-[0.3em] text-ruby-200 mb-3">✦ Route cleared ✦</p>
+        {% if hunt.completion_message %}
+            <div class="text-base sm:text-lg text-white leading-relaxed text-pretty whitespace-pre-wrap">{{ hunt.completion_message }}</div>
+        {% else %}
+            <h2 class="font-serif italic text-3xl sm:text-4xl text-white mb-3 text-balance">Congratulations, Rubyist.</h2>
+            <p class="text-ruby-100">All clues solved. The X is yours to claim.</p>
+        {% endif %}
+    </div>
+</section>
+
+{# Treasure reveal: watermarked with the player's email and not selectable, to discourage sharing screenshots #}
+{% if hunt.treasure_location and hunt.treasure_location|trim %}
+    <section class="relative bg-black rounded-3xl ring-1 ring-white/10 mb-6 overflow-hidden select-none">
+        <div class="relative p-6 sm:p-8">
+            <div class="text-center mb-6 relative">
+                <div class="absolute inset-0 flex items-center justify-center pointer-events-none opacity-[0.06] rotate-[-12deg] -z-0" aria-hidden="true">
+                    <span class="text-white text-3xl font-bold whitespace-nowrap">{{ user_email }}</span>
+                </div>
+                <div class="relative">
+                    <p class="font-mono text-[10px] uppercase tracking-[0.3em] text-ruby-400 mb-2">X marks the spot</p>
+                    <h3 class="font-serif italic text-2xl sm:text-3xl text-white">Mission complete.</h3>
+                </div>
+            </div>
+
+            {% if hunt.treasure_image_path %}
+                <div class="relative mb-6">
+                    <div class="bg-white rounded-2xl p-4 sm:p-6 mx-auto max-w-sm flex items-center justify-center">
+                        <img src="/hunts/{{ hunt.id }}/treasure_image" class="w-full h-auto max-h-96 object-contain" alt="Treasure claim QR code">
+                    </div>
+                    <p class="mt-3 text-center font-mono text-[10px] uppercase tracking-[0.25em] text-white/55">Show or scan this code at the spot</p>
+                </div>
+            {% endif %}
+
+            {% if hunt.treasure_claimed_at %}
+                <div class="mb-5 rounded-lg bg-amber-500/15 ring-1 ring-amber-500/30 px-4 py-3 text-center">
+                    <p class="font-mono text-[10px] uppercase tracking-[0.25em] text-amber-300 mb-1">Already claimed</p>
+                    <p class="text-sm text-amber-100">{{ hunt.treasure_claimed_by }} got here first.</p>
+                </div>
+            {% endif %}
+
+            {% if hunt.completion_message %}
+                <p class="text-white/80 text-base leading-relaxed text-pretty mb-6 italic font-serif">{{ hunt.completion_message }}</p>
+            {% endif %}
+
+            <ol class="space-y-3 mb-6">
+                <li class="rounded-2xl bg-white/5 ring-1 ring-white/10 p-5">
+                    <div class="flex items-baseline gap-3 mb-2">
+                        <span class="shrink-0 size-6 rounded-full bg-ruby-500/20 ring-1 ring-ruby-500/30 text-ruby-300 flex items-center justify-center text-xs font-semibold font-mono">1</span>
+                        <p class="font-mono text-[10px] uppercase tracking-[0.25em] text-white/45">Get to the spot</p>
+                    </div>
+                    <p class="text-white text-base leading-relaxed text-pretty whitespace-pre-wrap pl-9">{{ hunt.treasure_location }}</p>
+                </li>
+
+                {% if hunt.treasure_access_code %}
+                    <li class="rounded-2xl bg-ruby-500/10 ring-1 ring-ruby-500/30 p-5">
+                        <div class="flex items-baseline gap-3 mb-2">
+                            <span class="shrink-0 size-6 rounded-full bg-ruby-500/25 ring-1 ring-ruby-500/40 text-ruby-200 flex items-center justify-center text-xs font-semibold font-mono">2</span>
+                            <p class="font-mono text-[10px] uppercase tracking-[0.25em] text-ruby-300">Show this code</p>
+                        </div>
+                        <p class="text-white text-xl sm:text-2xl font-mono font-semibold tracking-[0.3em] pl-9 select-all">{{ hunt.treasure_access_code }}</p>
+                    </li>
+                {% endif %}
+
+                {% if hunt.treasure_hint %}
+                    <li class="rounded-2xl bg-white/5 ring-1 ring-white/10 p-5">
+                        <div class="flex items-baseline gap-3 mb-2">
+                            <span class="shrink-0 size-6 rounded-full bg-white/10 ring-1 ring-white/20 text-white/70 flex items-center justify-center text-xs font-semibold font-mono">{{ "3" if hunt.treasure_access_code else "2" }}</span>
+                            <p class="font-mono text-[10px] uppercase tracking-[0.25em] text-white/45">Look for this</p>
+                        </div>
+                        <p class="text-white/85 text-sm sm:text-base leading-relaxed text-pretty pl-9">{{ hunt.treasure_hint }}</p>
+                    </li>
+                {% endif %}
+            </ol>
+
+            {% if team %}
+                <div class="rounded-2xl bg-white/[0.03] ring-1 ring-white/10 p-4 mb-4">
+                    <p class="font-mono text-[10px] uppercase tracking-[0.25em] text-white/45 mb-1">Shared with {{ team.name }}</p>
+                    <p class="text-white/75 text-sm">{{ team_members|join(", ") }}</p>
+                </div>
+            {% endif %}
+
+            <p class="font-mono text-[10px] uppercase tracking-[0.25em] text-white/40 text-center">First to arrive claims it</p>
+        </div>
+    </section>
+{% endif %}

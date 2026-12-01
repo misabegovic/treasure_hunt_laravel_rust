@@ -27,7 +27,20 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_views(|views, config| {
             views.share("conference", config.section::<Conference>().clone());
+            views.minijinja(|environment| {
+                environment.add_filter("pluralize", pluralize);
+                environment.add_filter("pad2", |n: i64| format!("{n:02}"));
+            });
         })
+}
+
+/// `{{ 3|pluralize("clue") }}` renders "3 clues", like Rails' `pluralize`...
+fn pluralize(count: i64, word: String) -> String {
+    if count == 1 {
+        format!("{count} {word}")
+    } else {
+        format!("{count} {word}s")
+    }
 }
 
 pub fn create() -> Application {

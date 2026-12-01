@@ -1,6 +1,7 @@
 import '../css/app.css';
 import htmx from 'htmx.org';
 
+import { connectAdventure } from './adventure';
 import { connectToasts } from './toasts';
 import { connectToggles } from './toggles';
 
@@ -14,6 +15,7 @@ document.addEventListener('htmx:configRequest', (event) => {
 const connect = (root) => {
     connectToasts(root);
     connectToggles(root);
+    connectAdventure(root);
 };
 
 document.addEventListener('DOMContentLoaded', () => connect(document));

@@ -34,8 +34,9 @@ pub struct TeamMembership {
     pub id: i64,
     pub team_id: i64,
     pub user_id: i64,
-    pub created_at: Timestamp,
-    pub updated_at: Timestamp,
+    // Optional because `members().attach(..)` writes join rows without timestamps...
+    pub created_at: Option<Timestamp>,
+    pub updated_at: Option<Timestamp>,
 
     #[belongs_to]
     pub team: BelongsTo<Team>,

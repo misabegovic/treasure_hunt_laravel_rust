@@ -27,3 +27,13 @@ The schema is a fresh design, not data-compatible with the Rails database:
 - Login throttling keeps the Rails limit, 10 attempts per 3 minutes per IP, counting every attempt, using `laravel::rate_limit`. Throttled attempts redirect to the login page with the same alert.
 - Flash messages keep the Rails `notice` and `alert` keys and render as toasts.
 - Conference branding moves from `config/conference.yml` to `CONFERENCE_*` environment variables (`src/config/conference.rs`), with the RubyConf Austria values as defaults.
+
+## D-004: Player flow (2026-12-01)
+
+- **URLs match the Rails app** (`/hunts/{id}`, `POST /hunts/{id}/adventures`, `/adventures/{id}/check_location`, `claim_clue`, `force_claim`, `increment_hint_usage`, `DELETE /adventures/{id}/abandon`) so links, bookmarks and the PWA cache keep working. Following the framework's conventions, each non-CRUD operation lives in its own sub-resource handler module (`adventures::location_checks`, `claims`, `forced_claims`, `hints`, `abandonments`).
+- **Rails services became plain async functions** in `src/actions/` (`anti_cheat`, `location_check`, `claims`, `hints`, `leaderboard`) with the same rules: 150 m accuracy limit, 3 s between checks, 2-minute claim tokens, a 30-minute hint cooldown, and team propagation on claim.
+- **The JSON endpoints keep the Rails status codes and payloads** (400/403/401/429 with `{ "error": .. }`), so the ported JavaScript client behaves the same.
+- **Location checks fall back to a 50 m radius** when a location has no `unlock_radius`, while `Location::is_within_radius` falls back to 200 m. Both mirror Rails exactly, inconsistency included.
+- **Kept but unused, as in Rails:** `Location::record_player_claim` (the claim-learning average) and user flagging (`flagged_at`). Rails never calls the first and never sets the second. Admin can still unflag (Phase 4).
+- **Adventure ownership:** another player's adventure answers `404`, like Rails' scoped `find`. Admins may open any adventure.
+- **Stimulus controllers became small vanilla modules** (`resources/js/adventure.js`, `toasts.js`, `toggles.js`) wired through `data-*` attributes. Data reaches scripts through `tojson` in single-quoted attributes. MiniJinja's `js` filter emits a JavaScript expression, not JSON, so it can't be used there.
