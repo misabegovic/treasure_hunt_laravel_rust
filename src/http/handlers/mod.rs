@@ -1,3 +1,4 @@
+pub mod admin;
 pub mod adventures;
 pub mod dashboard;
 pub mod hunts;

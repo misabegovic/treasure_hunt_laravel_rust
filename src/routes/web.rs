@@ -5,6 +5,8 @@ use laravel::prelude::*;
 use crate::http::handlers::{
     adventures, dashboard, hunts, leaderboard, pages, sessions, stats, team_invite_codes, team_memberships, teams,
 };
+use crate::http::middleware::require_admin;
+use crate::routes::admin;
 
 pub fn routes(route: &mut Router) {
     route.get("/", pages::index);
@@ -30,6 +32,8 @@ pub fn routes(route: &mut Router) {
         route.delete("/team/leave", team_memberships::destroy);
         route.post("/team/regenerate_code", team_invite_codes::store);
 
+        route.get("/hunts/{hunt}/treasure_image", hunts::treasure_images::show);
+
         route.post("/hunts/{hunt}/adventures", hunts::adventures::store);
         route.get("/adventures/{adventure}", adventures::show);
         route.post(
@@ -41,6 +45,11 @@ pub fn routes(route: &mut Router) {
         route.post("/adventures/{adventure}/increment_hint_usage", adventures::hints::store);
         route.delete("/adventures/{adventure}/abandon", adventures::abandonments::store);
     });
+
+    route
+        .prefix("/admin")
+        .middleware((Authenticate, require_admin))
+        .group(admin::routes);
 
     route
         .fallback(async || laravel::abort(404))

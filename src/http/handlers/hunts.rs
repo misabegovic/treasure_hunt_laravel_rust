@@ -1,4 +1,5 @@
 pub mod adventures;
+pub mod treasure_images;
 
 use laravel::auth::Auth;
 use laravel::prelude::*;

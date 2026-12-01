@@ -1,0 +1,103 @@
+{% extends "admin.layout" %}
+{% from "admin.components" import header, button_link, delete_button, badge, detail, tag_list %}
+
+{% block content %}
+{% call header(hunt.name) %}
+    {{ button_link("Edit", "/admin/hunts/" ~ hunt.id ~ "/edit") }}
+    {{ delete_button("/admin/hunts/" ~ hunt.id, confirm="Are you sure you want to delete this hunt?") }}
+    {{ button_link("Back to Hunts", "/admin/hunts", variant="secondary") }}
+{% endcall %}
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+    <div class="bg-white rounded-lg shadow-md p-6">
+        <h2 class="text-lg font-semibold text-gray-900 mb-4">Basic Information</h2>
+        <dl>
+            {% call detail("Name") %}{{ hunt.name }}{% endcall %}
+            {% call detail("Status") %}{{ badge(hunt.status|humanize, {"draft": "yellow", "approved": "green", "archived": "red"}[hunt.status]) }}{% endcall %}
+            {% call detail("Hunt Type") %}{{ badge(hunt.hunt_type|humanize) }}{% endcall %}
+            {% call detail("Language") %}{{ hunt.language|upper }}{% endcall %}
+            {% call detail("Description") %}{% if hunt.description %}<span class="whitespace-pre-wrap">{{ hunt.description }}</span>{% else %}<span class="text-gray-400 italic">No description</span>{% endif %}{% endcall %}
+            {% call detail("Completion Message") %}{% if hunt.completion_message %}<span class="whitespace-pre-wrap">{{ hunt.completion_message }}</span>{% else %}<span class="text-gray-400 italic">No custom message (default will be shown)</span>{% endif %}{% endcall %}
+        </dl>
+    </div>
+
+    <div class="bg-white rounded-lg shadow-md p-6">
+        <h2 class="text-lg font-semibold text-gray-900 mb-4">Hunt Details</h2>
+        <dl>
+            {% call detail("Difficulty") %}{{ badge(hunt.difficulty|humanize) }}{% endcall %}
+            {% call detail("Estimated Duration") %}{{ hunt.estimated_duration_min ~ " minutes" if hunt.estimated_duration_min else "Not set" }}{% endcall %}
+            {% call detail("Locations") %}
+                {% if locations %}
+                    <div class="flex flex-wrap gap-2 mb-2">
+                        {% for location in locations %}<a href="/admin/locations/{{ location.id }}" class="text-sm text-ruby-600 hover:text-ruby-700">{{ location.name }}</a>{% if not loop.last %}<span class="text-gray-300">·</span>{% endif %}{% endfor %}
+                    </div>
+                    <p class="text-xs text-gray-500">Locations are linked through clues. <a href="/admin/clues?hunt_id={{ hunt.id }}" class="text-ruby-600">Manage clues →</a></p>
+                {% else %}
+                    <span class="text-gray-400 italic">No locations</span>
+                    <p class="text-xs mt-1"><a href="/admin/clues/create?hunt_id={{ hunt.id }}" class="text-ruby-600">Add clues to link locations →</a></p>
+                {% endif %}
+            {% endcall %}
+            {% call detail("Tags") %}{{ tag_list(hunt.tags) }}{% endcall %}
+        </dl>
+    </div>
+</div>
+
+{% if clues %}
+    <div class="bg-white rounded-lg shadow-md p-6 mb-8">
+        <div class="flex justify-between items-center mb-4">
+            <h2 class="text-lg font-semibold text-gray-900">Clues ({{ clues|length }})</h2>
+            <a href="/admin/clues?hunt_id={{ hunt.id }}" class="text-sm text-ruby-600 hover:text-ruby-700">Manage Clues →</a>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {% for clue in clues %}
+                <div class="p-4 border border-gray-200 rounded-lg">
+                    <div class="flex justify-between items-start gap-2 mb-2">
+                        <a href="/admin/locations/{{ clue.location.id }}" class="font-semibold text-ruby-600 hover:text-ruby-700">{{ clue.location.name }}</a>
+                        {{ badge(clue.difficulty|humanize) }}
+                    </div>
+                    {% set clue_text = clue.riddle or clue.description %}
+                    {% if clue_text %}<p class="text-sm text-gray-600 mb-2">{{ clue_text|truncate(100) }}</p>{% endif %}
+                    <a href="/admin/clues/{{ clue.id }}" class="text-sm text-ruby-600 hover:text-ruby-700">View Clue →</a>
+                </div>
+            {% endfor %}
+        </div>
+    </div>
+{% endif %}
+
+{% if hunt.treasure_location %}
+    <div class="bg-white rounded-lg shadow-md p-6 mb-8">
+        <h2 class="text-lg font-semibold text-gray-900 mb-4">Endgame / Treasure</h2>
+        <dl>
+            {% call detail("Location") %}<span class="whitespace-pre-wrap">{{ hunt.treasure_location }}</span>{% endcall %}
+            {% if hunt.treasure_access_code %}{% call detail("Access Code") %}<code class="font-mono">{{ hunt.treasure_access_code }}</code>{% endcall %}{% endif %}
+            {% if hunt.treasure_hint %}{% call detail("Hint") %}{{ hunt.treasure_hint }}{% endcall %}{% endif %}
+            {% if hunt.treasure_image_path %}{% call detail("Photo") %}<img src="/hunts/{{ hunt.id }}/treasure_image" alt="Treasure photo" class="max-h-48 rounded-lg border border-gray-200">{% endcall %}{% endif %}
+            {% call detail("Status") %}
+                {% if hunt.treasure_claimed_at %}
+                    <div class="flex flex-wrap gap-3 items-center">
+                        {{ badge("Claimed by " ~ hunt.treasure_claimed_by ~ " at " ~ hunt.treasure_claimed_at|date("%b %d, %H:%M"), "yellow") }}
+                        <form method="POST" action="/admin/hunts/{{ hunt.id }}/treasure_claim">
+                            {{ csrf_field() }}
+                            <input type="hidden" name="_method" value="DELETE">
+                            <button type="submit" class="text-sm text-gray-600 hover:text-gray-900 underline cursor-pointer">Mark as available</button>
+                        </form>
+                    </div>
+                {% else %}
+                    <div class="flex flex-wrap gap-3 items-center">
+                        {{ badge("Available", "green") }}
+                        <form method="POST" action="/admin/hunts/{{ hunt.id }}/treasure_claim">
+                            {{ csrf_field() }}
+                            <button type="submit" class="px-3 py-1 text-sm font-semibold text-white bg-ruby-600 rounded hover:bg-ruby-700 transition-colors cursor-pointer">Mark as Claimed</button>
+                        </form>
+                    </div>
+                {% endif %}
+            {% endcall %}
+        </dl>
+    </div>
+{% endif %}
+
+<div class="text-sm text-gray-500">
+    <p>Created: {{ hunt.created_at|date("%B %d, %Y at %I:%M %p") }}</p>
+    <p>Last updated: {{ hunt.updated_at|date("%B %d, %Y at %I:%M %p") }}</p>
+</div>
+{% endblock %}

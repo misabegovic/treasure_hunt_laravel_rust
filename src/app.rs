@@ -30,6 +30,8 @@ pub fn configure() -> ApplicationBuilder {
             views.minijinja(|environment| {
                 environment.add_filter("pluralize", pluralize);
                 environment.add_filter("pad2", |n: i64| format!("{n:02}"));
+                environment.add_filter("humanize", humanize);
+                environment.add_filter("truncate", truncate);
             });
         })
 }
@@ -41,6 +43,26 @@ fn pluralize(count: i64, word: String) -> String {
     } else {
         format!("{count} {word}s")
     }
+}
+
+/// `{{ "in_progress"|humanize }}` renders "In progress", like Rails' `humanize`...
+fn humanize(text: String) -> String {
+    let text = text.replace('_', " ");
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => text,
+    }
+}
+
+/// `{{ text|truncate(50) }}` shortens text to at most 50 characters, ending in "...", like Rails' `truncate`...
+fn truncate(text: String, length: usize) -> String {
+    if text.chars().count() <= length {
+        return text;
+    }
+
+    let kept: String = text.chars().take(length.saturating_sub(3)).collect();
+    format!("{kept}...")
 }
 
 pub fn create() -> Application {

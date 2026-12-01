@@ -1,0 +1,47 @@
+{% extends "admin.layout" %}
+{% from "admin.components" import header, button_link %}
+
+{% block content %}
+{% call header("Import Results") %}{% endcall %}
+
+{% if created %}
+    <div class="bg-white rounded-lg shadow-md p-6 mb-8">
+        <h2 class="text-lg font-semibold text-green-800 mb-4">Created ({{ created|length }})</h2>
+        <div class="overflow-x-auto">
+            <table class="w-full font-mono text-sm">
+                <thead>
+                    <tr class="border-b-2 border-gray-200 text-left text-gray-500">
+                        <th class="py-2 px-4">Email</th>
+                        <th class="py-2 px-4">Password</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for entry in created %}
+                        <tr class="border-b border-gray-100">
+                            <td class="py-2 px-4">{{ entry.email }}</td>
+                            <td class="py-2 px-4 select-all">{{ entry.password }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="mt-4 text-sm font-semibold text-amber-700">Copy the passwords now — they cannot be retrieved later.</p>
+    </div>
+{% endif %}
+
+{% if failed %}
+    <div class="bg-red-50 border border-red-200 rounded-lg shadow-md p-6 mb-8">
+        <h2 class="text-lg font-semibold text-red-800 mb-4">Errors ({{ failed|length }})</h2>
+        <ul class="space-y-1 text-sm">
+            {% for entry in failed %}
+                <li><span class="font-mono text-red-900">{{ entry.email }}</span> <span class="text-red-700">— {{ entry.errors|join(", ") }}</span></li>
+            {% endfor %}
+        </ul>
+    </div>
+{% endif %}
+
+<div class="flex gap-3">
+    {{ button_link("View All Attendees", "/admin/attendees") }}
+    {{ button_link("Import More", "/admin/attendees/import", variant="secondary") }}
+</div>
+{% endblock %}

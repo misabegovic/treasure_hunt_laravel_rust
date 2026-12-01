@@ -27,6 +27,7 @@ pub struct Location {
     pub lat: f64,
     pub long: f64,
     pub description: Option<String>,
+    pub reasoning: Option<String>,
     #[default]
     pub difficulty: Difficulty,
     pub unlock_radius: Option<i32>,

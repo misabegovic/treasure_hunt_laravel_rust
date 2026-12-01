@@ -1,0 +1,35 @@
+{% extends "admin.layout" %}
+{% from "admin.components" import header %}
+
+{% block content %}
+{% call header("Teams") %}<span class="text-sm text-gray-500">{{ teams|length }} total</span>{% endcall %}
+
+<div class="bg-white rounded-lg shadow-md p-6">
+    <div class="overflow-x-auto">
+        <table class="w-full">
+            <thead>
+                <tr class="border-b-2 border-gray-200 text-left text-sm font-semibold text-gray-500">
+                    <th class="py-3 px-4">Name</th>
+                    <th class="py-3 px-4">Members</th>
+                    <th class="py-3 px-4">Invite Code</th>
+                    <th class="py-3 px-4">Created</th>
+                    <th class="py-3 px-4"></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for team in teams %}
+                    <tr class="border-b border-gray-100 hover:bg-gray-50">
+                        <td class="py-3 px-4 font-medium text-gray-900">{{ team.name }}</td>
+                        <td class="py-3 px-4 text-gray-600">{{ team.member_count }}</td>
+                        <td class="py-3 px-4 font-mono text-gray-600">{{ team.invite_code }}</td>
+                        <td class="py-3 px-4 text-gray-600">{{ team.created_at|date("%b %d, %H:%M") }}</td>
+                        <td class="py-3 px-4 text-right"><a href="/admin/teams/{{ team.id }}" class="text-ruby-600 hover:text-ruby-700 text-sm font-semibold">View</a></td>
+                    </tr>
+                {% else %}
+                    <tr><td colspan="5" class="py-12 text-center text-gray-500">No teams yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

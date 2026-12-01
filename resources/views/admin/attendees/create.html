@@ -1,0 +1,20 @@
+{% extends "admin.layout" %}
+{% from "admin.components" import header, button_link, error_summary, text, submit %}
+
+{% block content %}
+{% call header("Add Attendee") %}{{ button_link("Back to Attendees", "/admin/attendees", variant="secondary") }}{% endcall %}
+
+<div class="bg-white rounded-lg shadow-md p-6 max-w-2xl">
+    {{ error_summary() }}
+
+    <form method="POST" action="/admin/attendees" class="space-y-6">
+        {{ csrf_field() }}
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {{ text("first_name", "First Name", none) }}
+            {{ text("last_name", "Last Name", none) }}
+        </div>
+        {{ text("email", "Email", none, type="email", required=true, help_text="A random password will be auto-generated") }}
+        {{ submit("Create Attendee", "/admin/attendees") }}
+    </form>
+</div>
+{% endblock %}

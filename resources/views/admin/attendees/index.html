@@ -1,0 +1,44 @@
+{% extends "admin.layout" %}
+{% from "admin.components" import header, button_link, delete_button %}
+
+{% block content %}
+{% call header("Attendees") %}
+    <span class="text-sm text-gray-500">{{ attendees|length }} registered</span>
+    {{ button_link("Add Single", "/admin/attendees/create") }}
+    {{ button_link("Bulk Import", "/admin/attendees/import", variant="secondary") }}
+{% endcall %}
+
+<div class="bg-white rounded-lg shadow-md p-6">
+    {% if attendees %}
+        <div class="overflow-x-auto">
+            <table class="w-full">
+                <thead>
+                    <tr class="border-b-2 border-gray-200 text-left text-sm font-semibold text-gray-500">
+                        <th class="py-3 px-4">Name</th>
+                        <th class="py-3 px-4">Email</th>
+                        <th class="py-3 px-4">Registered</th>
+                        <th class="py-3 px-4">Adventures</th>
+                        <th class="py-3 px-4 text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for attendee in attendees %}
+                        <tr class="border-b border-gray-100 hover:bg-gray-50">
+                            <td class="py-3 px-4 text-gray-900">{{ [attendee.first_name, attendee.last_name]|select|join(" ") or "—" }}</td>
+                            <td class="py-3 px-4 text-gray-600">{{ attendee.email }}</td>
+                            <td class="py-3 px-4 text-gray-600">{{ attendee.created_at|date("%b %d, %Y") }}</td>
+                            <td class="py-3 px-4 text-gray-600">{{ attendee.adventures }}</td>
+                            <td class="py-3 px-4 text-right">{{ delete_button("/admin/attendees/" ~ attendee.id, confirm="Remove " ~ attendee.email ~ "?", label="Remove", small=true) }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="text-center py-12 text-gray-500">
+            <p class="text-lg mb-4">No attendees registered yet.</p>
+            {{ button_link("Add first attendee", "/admin/attendees/create") }}
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

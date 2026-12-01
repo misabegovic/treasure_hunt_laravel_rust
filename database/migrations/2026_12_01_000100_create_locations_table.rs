@@ -10,6 +10,7 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.double("lat");
             table.double("long");
             table.text("description").nullable();
+            table.text("reasoning").nullable();
             table.string("difficulty").default("easy");
             table.integer("unlock_radius").nullable();
             table.double("avg_player_lat").nullable();

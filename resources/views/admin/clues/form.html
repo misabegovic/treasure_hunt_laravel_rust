@@ -1,0 +1,33 @@
+{% extends "admin.layout" %}
+{% from "admin.components" import header, button_link, error_summary, text, textarea, select, submit %}
+
+{% block content %}
+{% call header("Edit Clue" if clue else "New Clue") %}{{ button_link("Back to Clues", "/admin/clues", variant="secondary") }}{% endcall %}
+
+<div class="bg-white rounded-lg shadow-md p-6">
+    {{ error_summary() }}
+
+    <form method="POST" action="{{ '/admin/clues/' ~ clue.id if clue else '/admin/clues' }}" class="space-y-6">
+        {% if clue %}<input type="hidden" name="_method" value="PUT">{% endif %}
+        {{ csrf_field() }}
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {{ select("hunt_id", "Hunt *", hunts, clue.hunt_id if clue else hunt_id, prompt="Select a hunt") }}
+            {{ select("location_id", "Location *", locations, clue.location_id if clue else none, prompt="Select a location") }}
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {{ text("title", "Title", clue.title if clue else none, placeholder="e.g., The Tall Tower") }}
+            {{ select("difficulty", "Difficulty *", difficulties, clue.difficulty if clue else "easy") }}
+        </div>
+
+        {{ textarea("riddle", "Riddle", clue.riddle if clue else none, placeholder="What players read to find the location.") }}
+        {{ textarea("description", "Description", clue.description if clue else none, help_text="Shown under the location once the clue is solved, and as the riddle when no riddle is set.") }}
+        {{ textarea("reasoning", "Reasoning", clue.reasoning if clue else none) }}
+        {{ text("hints", "Hints (comma-separated)", hints if clue else none, placeholder="e.g., Look for a red door, Check near the entrance, Ask the guard", help_text="Enter hints separated by commas") }}
+        {{ textarea("fun_fact", "Fun Fact", clue.fun_fact if clue else none, rows=3, placeholder="e.g., This location was built in 1920 and is featured in a famous movie", help_text="Enter a fun fact about this location. This will be shown to users after they claim the clue.") }}
+
+        {{ submit("Update Clue" if clue else "Create Clue", "/admin/clues/" ~ clue.id if clue else "/admin/clues") }}
+    </form>
+</div>
+{% endblock %}

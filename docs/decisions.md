@@ -46,3 +46,16 @@ The schema is a fresh design, not data-compatible with the Rails database:
 - **The leaderboard** ranks each team (or solo player) by its best adventure per hunt (most clues solved, earliest progress breaks ties), with five entries per page and independent `page_<hunt id>` parameters. The signed-in player's entry is pinned below the page when it isn't on it.
 - **`/stats` and `/stats.json`** serve the same JSON, cached for five minutes with `cache::remember`. As in Rails, no page currently consumes it.
 - Turbo's `data-turbo-confirm` and the inline clipboard script became `data-confirm` and `data-copy` attributes, handled in `resources/js/forms.js`.
+
+## D-006: Admin (2026-12-01)
+
+- **Admin routes live in `src/routes/admin.rs`**, mounted under `/admin` behind `Authenticate` and `require_admin`. Non-admins are redirected home with "You must be an admin to access this page.", as in Rails.
+- **CRUD uses the framework's resource routes**, so the "new" form is `/admin/<resource>/create` rather than Rails' `/new`. Admin URLs aren't bookmarked by players, so this follows Laravel conventions instead of Rails.
+- **Every form is a fill struct** (`#[laravel::input(fills = ..)]`), so admins can only write the columns each form declares. Comma-separated tags and hints are split by `support::split_list`.
+- **Improvements over the Rails admin** (each a gap that made seeded content uneditable):
+  - The clue form edits `title` and `riddle`, which players see but Rails couldn't edit.
+  - The hunt form edits `estimated_duration_min`, shown on the hunt brief.
+  - "Mark as available" undoes a treasure claim.
+  - A duplicate clue for the same hunt and location is a form error, not a database error.
+- **Treasure photos** (Rails Active Storage) are stored on the private `local` disk under `treasure-images/`. They're served by `GET /hunts/{id}/treasure_image` only to admins and to players whose team finished the hunt. Active Storage URLs were effectively public.
+- **Attendees** get a 10-character random password, shown once in the flash (single add) or in the import results table (bulk import), as in Rails. Bulk import splits on newlines, commas and semicolons, drops duplicates, and reports invalid or taken addresses per line.
