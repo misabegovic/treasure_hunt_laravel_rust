@@ -7,15 +7,32 @@ use laravel::testing::prelude::*;
 async fn the_landing_page_lists_approved_hunts(app: Application) -> laravel::Result<()> {
     let approved = Hunt::factory().approved().create().name("Old Town Riddles").await?;
     create!(Clue::factory() { hunt: &approved }).await?;
-    create!(Hunt::factory() { name: "Secret Draft" }).await?;
+    Hunt::factory().create().name("Secret Draft").await?;
 
     app.get("/")
         .await
         .assert_ok()
-        .assert_see("Hunt for treasure across")
-        .assert_see("Old Town Riddles")
-        .assert_see("1 clue")
-        .assert_dont_see("Secret Draft");
+        .assert_inertia()
+        .component("Welcome")
+        .has_count("hunts", 1)
+        .equals("hunts.0.name", "Old Town Riddles")
+        .equals("hunts.0.clues", 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn pages_render_their_title_on_the_server(app: Application) -> laravel::Result<()> {
+    let hunt = Hunt::factory().approved().create().name("Old Town").await?;
+
+    app.get(format!("/hunts/{}", hunt.id))
+        .await
+        .assert_head()
+        .title("Old Town · RubyConf Austria 2026");
+    app.get("/leaderboard")
+        .await
+        .assert_head()
+        .title("Leaderboard · RubyConf Austria 2026");
 
     Ok(())
 }
@@ -45,23 +62,29 @@ async fn the_dashboard_shows_each_route_and_its_state(app: Application) -> larav
     })
     .await?;
 
-    app.get("/dashboard")
-        .acting_as(&user)
+    let page = app.get("/dashboard").acting_as(&user).await.assert_inertia();
+    page.component("Dashboard")
+        .equals("greeting", "Ada")
+        .has_count("routes", 2)
+        .equals("routes.0.name", "Active Route")
+        .equals("routes.0.state", "active")
+        .equals("routes.0.adventure_id", adventure.id)
+        .equals("routes.0.progress.pct", 50)
+        .equals("routes.1.state", "idle")
+        .missing("explorers")
+        .deferred("default", &["explorers"]);
+
+    page.load_deferred_props()
         .await
-        .assert_ok()
-        .assert_see("Greetings, Ada.")
-        .assert_see("Currently exploring")
-        .assert_see("50%")
-        .assert_see(&format!("/adventures/{}", adventure.id))
-        .assert_see("Awaiting")
-        .assert_see("Join crew")
-        .assert_see("Fellow explorers");
+        .has_count("explorers", 1)
+        .equals("explorers.0.name", "ada.lovelace")
+        .equals("explorers.0.is_current", true);
 
     Ok(())
 }
 
 #[laravel::test]
-async fn the_dashboard_hides_the_crew_link_for_team_members(app: Application) -> laravel::Result<()> {
+async fn team_members_see_their_crew_in_the_shared_props(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let team = create!(Team::factory() { name: "Gemstones" }).await?;
     team.members().attach(&user).await?;
@@ -69,9 +92,8 @@ async fn the_dashboard_hides_the_crew_link_for_team_members(app: Application) ->
     app.get("/dashboard")
         .acting_as(&user)
         .await
-        .assert_ok()
-        .assert_see("Gemstones")
-        .assert_dont_see("Join crew");
+        .assert_inertia()
+        .equals("auth.team.name", "Gemstones");
 
     Ok(())
 }
@@ -89,42 +111,50 @@ async fn approved_hunts_are_public(app: Application) -> laravel::Result<()> {
     app.get(format!("/hunts/{}", hunt.id))
         .await
         .assert_ok()
-        .assert_see("Mission brief")
-        .assert_see("Walk the Ring.")
-        .assert_see("Log in to begin");
+        .assert_inertia()
+        .component("Hunts/Show")
+        .equals("hunt.description", "Walk the Ring.")
+        .equals("progress.total", 1)
+        .equals("adventure_id", json!(null))
+        .missing("past");
 
     Ok(())
 }
 
 #[laravel::test]
-async fn unavailable_hunts_redirect_home(app: Application) -> laravel::Result<()> {
+async fn unavailable_hunts_are_not_found(app: Application) -> laravel::Result<()> {
     let draft = Hunt::factory().create().await?;
 
-    app.get(format!("/hunts/{}", draft.id))
-        .await
-        .assert_redirect_to("/")
-        .assert_session_has("alert", "Hunt not found or not available.");
-    app.get("/hunts/999999").await.assert_redirect_to("/");
+    app.get(format!("/hunts/{}", draft.id)).await.assert_not_found();
+    app.get("/hunts/999999").await.assert_not_found();
 
     Ok(())
 }
 
 #[laravel::test]
-async fn the_hunt_brief_offers_to_start_or_resume(app: Application) -> laravel::Result<()> {
+async fn the_hunt_brief_offers_to_resume(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let hunt = Hunt::factory().approved().create().await?;
     let clue = create!(Clue::factory() { hunt: &hunt }).await?;
     let path = format!("/hunts/{}", hunt.id);
 
-    app.get(&path).acting_as(&user).await.assert_see("Start adventure");
+    app.get(&path)
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("adventure_id", json!(null));
 
-    create!(Adventure {
+    let adventure = create!(Adventure {
         user: &user,
         hunt: &hunt,
         current_clue_id: clue.id
     })
     .await?;
-    app.get(&path).acting_as(&user).await.assert_see("Resume mission");
+    app.get(&path)
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("adventure_id", adventure.id);
 
     Ok(())
 }
@@ -146,14 +176,17 @@ async fn past_attempts_are_paginated(app: Application) -> laravel::Result<()> {
     app.get(format!("/hunts/{}", hunt.id))
         .acting_as(&user)
         .await
-        .assert_see("Past attempts · 6")
-        .assert_see("1–5 of 6")
-        .assert_see("Next →");
+        .assert_inertia()
+        .equals("past.count", 6)
+        .equals("past.pages", 2)
+        .has_count("past.data", 5);
     app.get(format!("/hunts/{}?past_page=2", hunt.id))
         .acting_as(&user)
         .await
-        .assert_see("6–6 of 6")
-        .assert_see("← Prev");
+        .assert_inertia()
+        .equals("past.page", 2)
+        .equals("past.from", 6)
+        .has_count("past.data", 1);
 
     Ok(())
 }

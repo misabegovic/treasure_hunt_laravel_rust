@@ -1,11 +1,14 @@
 use std::collections::HashMap;
 
 use laravel::auth::Auth;
+use laravel::broadcast::Channel;
+use laravel::head::{self, Head};
+use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
-use laravel::view::View;
 use serde::Serialize;
 
 use crate::actions::leaderboard::{self, Entry};
+use crate::events::LeaderboardChanged;
 use crate::models::{Hunt, User};
 
 pub const PER_PAGE: usize = 5;
@@ -22,27 +25,44 @@ struct Ranked {
 
 #[derive(Serialize)]
 struct Board {
-    hunt: Hunt,
+    id: i64,
+    name: String,
     numeral: String,
     entries: Vec<Ranked>,
     /// The player's own entry when it isn't on the page shown...
     you: Option<Ranked>,
     page: usize,
-    total_pages: usize,
-    total_entries: usize,
+    pages: usize,
+    total: usize,
     from: usize,
     to: usize,
-    prev_url: Option<String>,
-    next_url: Option<String>,
 }
 
-pub async fn index(auth: Auth<User>, request: Request) -> laravel::Result<View> {
-    let user = auth.user().await?;
+/// Per-hunt standings, refreshed live whenever anyone's progress changes.
+pub async fn index(auth: Auth<User>, request: Request) -> laravel::Result<Page> {
+    head::merge(Head::new().title("Leaderboard"));
+
+    let user_id = auth.id().await?;
+    let pages = requested_pages(&request);
+
+    Ok(inertia::render(
+        "Leaderboard",
+        props! {
+            boards => inertia::lazy(async move || boards(user_id, pages).await)
+                .live(inertia::on_channel::<LeaderboardChanged>(Channel::public("leaderboard")?)),
+        },
+    ))
+}
+
+async fn boards(user_id: Option<i64>, pages: HashMap<i64, usize>) -> laravel::Result<Vec<Board>> {
+    let user = match user_id {
+        Some(id) => User::find(id).await?,
+        None => None,
+    };
     let team = match &user {
         Some(user) => user.team().await?,
         None => None,
     };
-    let pages = requested_pages(&request);
 
     let hunts = Hunt::query()
         .filter(Hunt::is_playable())
@@ -52,11 +72,11 @@ pub async fn index(auth: Auth<User>, request: Request) -> laravel::Result<View> 
         .await?;
     let mut rankings = leaderboard::hunt_rankings(&hunts).await?;
 
-    let boards: Vec<Board> = hunts
+    Ok(hunts
         .into_iter()
         .enumerate()
         .map(|(index, hunt)| {
-            let ranked: Vec<Ranked> = rankings
+            let ranked = rankings
                 .remove(&hunt.id)
                 .unwrap_or_default()
                 .into_iter()
@@ -75,17 +95,16 @@ pub async fn index(auth: Auth<User>, request: Request) -> laravel::Result<View> 
                 })
                 .collect();
 
-            board(hunt, index, ranked, &pages)
+            let requested = pages.get(&hunt.id).copied();
+            board(hunt, index, ranked, requested)
         })
-        .collect();
-
-    Ok(view("leaderboard.index", data! { boards }))
+        .collect())
 }
 
-fn board(hunt: Hunt, index: usize, ranked: Vec<Ranked>, pages: &HashMap<i64, usize>) -> Board {
-    let total_entries = ranked.len();
-    let total_pages = total_entries.div_ceil(PER_PAGE);
-    let page = pages.get(&hunt.id).copied().unwrap_or(1).max(1).min(total_pages.max(1));
+fn board(hunt: Hunt, index: usize, ranked: Vec<Ranked>, requested_page: Option<usize>) -> Board {
+    let total = ranked.len();
+    let pages = total.div_ceil(PER_PAGE);
+    let page = requested_page.unwrap_or(1).max(1).min(pages.max(1));
     let from = (page - 1) * PER_PAGE;
 
     let mut you = None;
@@ -99,31 +118,19 @@ fn board(hunt: Hunt, index: usize, ranked: Vec<Ranked>, pages: &HashMap<i64, usi
     }
 
     Board {
+        id: hunt.id,
+        name: hunt.name,
         numeral: ROUTE_NUMERALS
             .get(index)
             .map_or_else(|| (index + 1).to_string(), |n| (*n).to_owned()),
-        page,
-        total_pages,
-        total_entries,
-        from: from + 1,
-        to: (page * PER_PAGE).min(total_entries),
-        prev_url: (page > 1).then(|| page_url(pages, hunt.id, page - 1)),
-        next_url: (page < total_pages).then(|| page_url(pages, hunt.id, page + 1)),
         entries,
         you,
-        hunt,
+        page,
+        pages,
+        total,
+        from: from + 1,
+        to: (page * PER_PAGE).min(total),
     }
-}
-
-/// A link to another page of one hunt's board that keeps every other board on its current page...
-fn page_url(pages: &HashMap<i64, usize>, hunt_id: i64, page: usize) -> String {
-    let mut pages: Vec<(i64, usize)> = pages.iter().map(|(id, page)| (*id, *page)).collect();
-    pages.retain(|(id, _)| *id != hunt_id);
-    pages.push((hunt_id, page));
-    pages.sort_unstable();
-
-    let query: Vec<String> = pages.iter().map(|(id, page)| format!("page_{id}={page}")).collect();
-    format!("/leaderboard?{}#hunt-{hunt_id}", query.join("&"))
 }
 
 /// Reads the `page_<hunt id>` parameters, so each hunt's board pages independently...

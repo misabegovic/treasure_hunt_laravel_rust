@@ -1,7 +1,8 @@
 use laravel::db::Json;
+use laravel::head::{self, Head};
+use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
-use laravel::view::View;
 
 use crate::http::handlers::admin::difficulties;
 use crate::models::{Difficulty, Location};
@@ -29,48 +30,53 @@ pub struct LocationForm {
     tag_list: Option<String>,
 }
 
-pub async fn index() -> laravel::Result<View> {
+pub async fn index() -> laravel::Result<Page> {
+    head::merge(Head::new().title("Locations"));
     let locations = Location::query().order_by(Location::created_at.desc()).get().await?;
 
-    Ok(view("admin.locations.index", data! { locations }))
+    Ok(inertia::render("Admin/Locations/Index", props! { locations }))
 }
 
-pub async fn show(location: Location) -> View {
-    view("admin.locations.show", data! { location })
+pub async fn show(location: Location) -> Page {
+    head::merge(Head::new().title(&location.name));
+    inertia::render("Admin/Locations/Show", props! { location })
 }
 
-pub async fn create() -> View {
-    view(
-        "admin.locations.form",
-        data! { location => None::<Location>, difficulties => difficulties() },
+pub async fn create() -> Page {
+    head::merge(Head::new().title("New Location"));
+    inertia::render(
+        "Admin/Locations/Form",
+        props! { location => None::<Location>, difficulties => difficulties() },
     )
 }
 
 pub async fn store(Valid(input): Valid<LocationForm>) -> laravel::Result<Redirect> {
     let tags = Json(split_list(input.tag_list.as_deref()));
     let location = create!(Location { tags, ..input }).await?;
+    inertia::flash("notice", "Location was successfully created.")?;
 
-    Ok(redirect!(show, &location).with("notice", "Location was successfully created."))
+    Ok(redirect!(show, &location))
 }
 
-pub async fn edit(location: Location) -> View {
-    view(
-        "admin.locations.form",
-        data! { location => Some(location), difficulties => difficulties() },
+pub async fn edit(location: Location) -> Page {
+    head::merge(Head::new().title(format!("Edit {}", location.name)));
+    inertia::render(
+        "Admin/Locations/Form",
+        props! { location => Some(location), difficulties => difficulties() },
     )
 }
 
 pub async fn update(mut location: Location, Valid(input): Valid<LocationForm>) -> laravel::Result<Redirect> {
     let tags = Json(split_list(input.tag_list.as_deref()));
     update!(location { tags, ..input }).await?;
+    inertia::flash("notice", "Location was successfully updated.")?;
 
-    Ok(redirect!(show, &location).with("notice", "Location was successfully updated."))
+    Ok(redirect!(show, &location))
 }
 
 pub async fn destroy(location: Location) -> laravel::Result<Redirect> {
     location.delete().await?;
+    inertia::flash("notice", "Location was successfully deleted.")?;
 
-    Ok(redirect!(index)
-        .with("notice", "Location was successfully deleted.")
-        .status(303))
+    Ok(redirect!(index))
 }

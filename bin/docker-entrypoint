@@ -1,10 +1,16 @@
 #!/bin/sh
 set -e
 
-# Migrate before serving, as Rails' db:prepare did. Skip with RUN_MIGRATIONS=false, for example
-# when several containers start at once and only one should migrate.
-if [ "${RUN_MIGRATIONS:-true}" = "true" ] && [ "$1" = "./treasure-hunt" ] && [ "$#" -eq 1 ]; then
-    ./treasure-hunt migrate --force
+# For the web server: migrate (as Rails' db:prepare did) and start the Inertia SSR server next
+# to it, since the app renders pages through SSR on localhost. Other commands (queue:work,
+# reverb:start, db:seed, ...) run as given.
+if [ "$1" = "./treasure-hunt" ] && [ "$#" -eq 1 ]; then
+    if [ "${RUN_MIGRATIONS:-true}" = "true" ]; then
+        ./treasure-hunt migrate --force
+    fi
+    if [ "${INERTIA_SSR:-false}" = "true" ]; then
+        node bootstrap/ssr/app.js &
+    fi
 fi
 
 exec "$@"

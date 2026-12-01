@@ -4,16 +4,20 @@ use laravel::testing::prelude::*;
 
 #[laravel::test]
 async fn the_manifest_uses_the_conference_branding(app: Application) {
-    app.get("/manifest")
+    app.get("/manifest.webmanifest")
         .await
         .assert_ok()
         .assert_header_contains("content-type", "application/manifest+json")
-        .assert_json(json!({
-            "name": "RubyConf Treasure Hunt",
-            "start_url": "/",
-            "display": "standalone",
-            "theme_color": "#e30818",
-        }));
+        .assert_json(json!({ "name": "RubyConf Treasure Hunt", "start_url": "/", "display": "standalone", "theme_color": "#e30818" }));
+}
+
+#[laravel::test]
+async fn pages_carry_the_branding_in_their_head(app: Application) {
+    app.get("/")
+        .await
+        .assert_head()
+        .title("RubyConf Austria 2026 — Treasure Hunt")
+        .meta("theme-color", "#e30818");
 }
 
 fn app_for_another_event() -> Application {
@@ -24,11 +28,10 @@ fn app_for_another_event() -> Application {
 
 #[laravel::test(app = app_for_another_event)]
 async fn rebranding_needs_only_environment_variables(app: Application) {
-    app.get("/manifest").await.assert_json(json!({ "name": "Rust Hunt" }));
-    app.get("/")
+    app.get("/manifest.webmanifest")
         .await
-        .assert_see("Hunt for treasure across")
-        .assert_see("Graz");
+        .assert_json(json!({ "name": "Rust Hunt" }));
+    app.get("/").await.assert_inertia().equals("conference.city", "Graz");
 }
 
 #[laravel::test]
@@ -38,30 +41,33 @@ async fn offline_support_files_are_served(app: Application) {
         .assert_ok()
         .assert_see("OFFLINE_URL");
     app.get("/offline.html").await.assert_ok().assert_see("You're Offline");
-    app.get("/").await.assert_see("serviceWorker.register");
 }
 
 #[laravel::test]
-async fn missing_pages_get_the_branded_404(app: Application) {
+async fn missing_pages_render_the_error_page(app: Application) {
     app.get("/no-such-page")
         .await
         .assert_not_found()
-        .assert_see("Treasure Not Found")
-        .assert_see("RubyConf Austria 2026");
+        .assert_inertia()
+        .component("Error")
+        .equals("error.status", 404);
 }
 
 #[laravel::test]
-async fn expired_forms_get_the_branded_419(app: Application) -> laravel::Result<()> {
+async fn expired_forms_go_back_with_a_notice(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
 
     app.post("/team")
         .acting_as(&user)
+        .from("/team/create")
+        .header("X-Inertia", "true")
         .header("origin", "https://evil.example")
         .header("sec-fetch-site", "cross-site")
         .form([("name", "Sneaky")])
         .await
-        .assert_status(419)
-        .assert_see("Request Rejected");
+        .assert_status(303)
+        .assert_redirect_to("/team/create")
+        .assert_session_has("status", "The page expired. Please try again.");
 
     Ok(())
 }
@@ -81,11 +87,6 @@ async fn the_example_hunts_seed_idempotently(app: Application) -> laravel::Resul
     let first_clue = Clue::find_or_fail(hidden_city.clue_ids().await?[0]).await?;
     assert_eq!(first_clue.title.as_deref(), Some("The Soldier's Palace"));
     assert_eq!(first_clue.hints.len(), 3);
-
-    app.get("/leaderboard")
-        .await
-        .assert_see("The Hidden City")
-        .assert_see("Vienna Reinvented");
 
     Ok(())
 }

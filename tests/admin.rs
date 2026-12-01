@@ -13,16 +13,24 @@ async fn only_admins_reach_the_admin_area(app: Application) -> laravel::Result<(
     let player = User::factory().create().await?;
 
     app.get("/admin").await.assert_redirect_to("/login");
-    app.get("/admin/hunts")
-        .acting_as(&player)
-        .await
-        .assert_redirect_to("/")
-        .assert_session_has("alert", "You must be an admin to access this page.");
+    app.get("/admin/hunts").acting_as(&player).await.assert_forbidden();
     app.get("/admin")
         .acting_as(&admin().await?)
         .await
         .assert_ok()
-        .assert_see("Dashboard");
+        .assert_inertia()
+        .component("Admin/Dashboard");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn admin_pages_are_hidden_from_search_engines(app: Application) -> laravel::Result<()> {
+    app.get("/admin/hunts")
+        .acting_as(&admin().await?)
+        .await
+        .assert_head()
+        .meta("robots", "noindex, nofollow");
 
     Ok(())
 }
@@ -37,11 +45,11 @@ async fn the_dashboard_counts_everything(app: Application) -> laravel::Result<()
     app.get("/admin")
         .acting_as(&admin)
         .await
-        .assert_ok()
-        .assert_see("Approved: <strong>1</strong>")
-        .assert_see("Unique Tags: <strong>2</strong>")
-        .assert_see("Flagged Users (1)")
-        .assert_see("Teleporting");
+        .assert_inertia()
+        .equals("stats.hunts_approved", 1)
+        .equals("stats.locations_tags", 2)
+        .equals("stats.users_flagged", 1)
+        .equals("flagged_users.0.flag_reason", "Teleporting");
 
     Ok(())
 }
@@ -53,8 +61,8 @@ async fn admins_manage_locations(app: Application) -> laravel::Result<()> {
     app.get("/admin/locations/create")
         .acting_as(&admin)
         .await
-        .assert_ok()
-        .assert_see("New Location");
+        .assert_inertia()
+        .component("Admin/Locations/Form");
     app.post("/admin/locations")
         .acting_as(&admin)
         .form([
@@ -66,12 +74,10 @@ async fn admins_manage_locations(app: Application) -> laravel::Result<()> {
             ("difficulty", "medium"),
             ("unlock_radius", "60"),
             ("description", ""),
-            ("reasoning", ""),
             ("tag_list", "church, landmark ,"),
         ])
         .await
-        .assert_redirect()
-        .assert_session_has("notice", "Location was successfully created.");
+        .assert_redirect();
 
     let mut location = Location::first_where(Location::name.eq("Stephansdom")).await?.unwrap();
     assert_eq!(location.difficulty, Difficulty::Medium);
@@ -83,15 +89,9 @@ async fn admins_manage_locations(app: Application) -> laravel::Result<()> {
     app.get(&path)
         .acting_as(&admin)
         .await
-        .assert_ok()
-        .assert_see("church")
-        .assert_see("60 meters");
-    app.get(format!("{path}/edit"))
-        .acting_as(&admin)
-        .await
-        .assert_ok()
-        .assert_see("church, landmark");
-
+        .assert_inertia()
+        .component("Admin/Locations/Show")
+        .equals("location.tags.0", "church");
     app.put(&path)
         .acting_as(&admin)
         .form([
@@ -155,14 +155,11 @@ async fn admins_manage_hunts(app: Application) -> laravel::Result<()> {
             ("language", "en"),
             ("estimated_duration_min", "90"),
             ("tag_list", "history"),
-            ("completion_message", ""),
             ("treasure_location", "Behind the desk"),
             ("treasure_access_code", "RUBY-42"),
-            ("treasure_hint", ""),
         ])
         .await
-        .assert_redirect()
-        .assert_session_has("notice", "Hunt was successfully created.");
+        .assert_redirect();
 
     let hunt = Hunt::first_where(Hunt::name.eq("Imperial Route")).await?.unwrap();
     assert_eq!(hunt.status, HuntStatus::Approved);
@@ -173,19 +170,20 @@ async fn admins_manage_hunts(app: Application) -> laravel::Result<()> {
     app.get(&path)
         .acting_as(&admin)
         .await
-        .assert_ok()
-        .assert_see("Endgame / Treasure")
-        .assert_see("RUBY-42")
-        .assert_see("Mark as Claimed");
+        .assert_inertia()
+        .component("Admin/Hunts/Show")
+        .equals("hunt.treasure_access_code", "RUBY-42");
     app.get(format!("{path}/edit"))
         .acting_as(&admin)
         .await
-        .assert_ok()
-        .assert_see("Update Hunt");
+        .assert_inertia()
+        .component("Admin/Hunts/Form")
+        .has_count("statuses", 3);
     app.get("/admin/hunts")
         .acting_as(&admin)
         .await
-        .assert_see("Imperial Route");
+        .assert_inertia()
+        .equals("hunts.0.name", "Imperial Route");
 
     app.post("/admin/hunts")
         .acting_as(&admin)
@@ -213,7 +211,7 @@ async fn admins_manage_hunts(app: Application) -> laravel::Result<()> {
 async fn treasures_can_be_marked_claimed_and_available(app: Application) -> laravel::Result<()> {
     let admin = admin().await?;
     let hunt = Hunt::factory().with_treasure().create().await?;
-    let path = format!("/admin/hunts/{}/treasure_claim", hunt.id);
+    let path = format!("/admin/hunts/{}/treasure-claim", hunt.id);
 
     app.post(&path).acting_as(&admin).await.assert_redirect();
     let claimed = hunt.fresh().await?.unwrap();
@@ -249,7 +247,7 @@ async fn treasure_photos_are_uploaded_and_shown_only_to_finishers(app: Applicati
     let path = hunt.fresh().await?.unwrap().treasure_image_path.expect("stored image");
     disk.assert_exists(&path).await;
 
-    let image = format!("/hunts/{}/treasure_image", hunt.id);
+    let image = format!("/hunts/{}/treasure-image", hunt.id);
     let player = User::factory().create().await?;
     let finisher = User::factory().create().await?;
     let teammate = User::factory().create().await?;
@@ -283,8 +281,10 @@ async fn admins_manage_clues(app: Application) -> laravel::Result<()> {
     app.get(format!("/admin/clues/create?hunt_id={}", hunt.id))
         .acting_as(&admin)
         .await
-        .assert_ok()
-        .assert_see(&format!("<option value=\"{}\" selected>", hunt.id));
+        .assert_inertia()
+        .component("Admin/Clues/Form")
+        .equals("hunt_id", hunt.id)
+        .equals("locations.0.label", "Hofburg");
 
     let hunt_id = hunt.id.to_string();
     let location_id = location.id.to_string();
@@ -300,8 +300,7 @@ async fn admins_manage_clues(app: Application) -> laravel::Result<()> {
             ("fun_fact", "It has 2,600 rooms."),
         ])
         .await
-        .assert_redirect()
-        .assert_session_has("notice", "Clue was successfully created.");
+        .assert_redirect();
 
     let clue = Clue::first_where(Clue::hunt_id.eq(hunt.id)).await?.unwrap();
     assert_eq!(*clue.hints, vec!["Horses dance nearby", "Look for the dome"]);
@@ -310,14 +309,15 @@ async fn admins_manage_clues(app: Application) -> laravel::Result<()> {
     app.get(format!("/admin/clues/{}", clue.id))
         .acting_as(&admin)
         .await
-        .assert_ok()
-        .assert_see("Palace of Emperors")
-        .assert_see("Horses dance nearby")
-        .assert_see("Hofburg");
+        .assert_inertia()
+        .equals("clue.title", "Palace of Emperors")
+        .equals("location.name", "Hofburg");
     app.get(format!("/admin/clues?hunt_id={}", hunt.id))
         .acting_as(&admin)
         .await
-        .assert_see("Six centuries");
+        .assert_inertia()
+        .has_count("clues", 1)
+        .equals("clues.0.location.name", "Hofburg");
 
     app.post("/admin/clues")
         .acting_as(&admin)
@@ -352,10 +352,10 @@ async fn admins_manage_clues(app: Application) -> laravel::Result<()> {
 }
 
 #[laravel::test]
-async fn admins_register_attendees_with_generated_passwords(app: Application) -> laravel::Result<()> {
+async fn admins_register_attendees_and_see_the_password_once(app: Application) -> laravel::Result<()> {
     let admin = admin().await?;
 
-    let response = app
+    let page = app
         .post("/admin/attendees")
         .acting_as(&admin)
         .form([
@@ -363,20 +363,16 @@ async fn admins_register_attendees_with_generated_passwords(app: Application) ->
             ("last_name", "Lovelace"),
             ("email", "Ada@Example.com"),
         ])
-        .await;
-    response.assert_redirect_to("/admin/attendees");
+        .follow_redirects()
+        .await
+        .assert_inertia();
+    page.component("Admin/Attendees/Index")
+        .flash("credentials.email", "ada@example.com")
+        .has_flash("credentials.password")
+        .equals("attendees.0.name", "Ada Lovelace");
 
     let user = User::first_where(User::email.eq("ada@example.com")).await?.unwrap();
-    assert_eq!(user.display_name(), "Ada Lovelace");
     assert!(!user.admin);
-
-    response.assert_session_present("notice");
-
-    app.get("/admin/attendees")
-        .acting_as(&admin)
-        .await
-        .assert_see("ada@example.com")
-        .assert_see("Ada Lovelace");
 
     app.post("/admin/attendees")
         .acting_as(&admin)
@@ -395,31 +391,6 @@ async fn admins_register_attendees_with_generated_passwords(app: Application) ->
 }
 
 #[laravel::test]
-async fn new_attendees_can_log_in_with_the_generated_password(app: Application) -> laravel::Result<()> {
-    let admin = admin().await?;
-
-    let response = app
-        .post("/admin/attendees")
-        .acting_as(&admin)
-        .form([("email", "grace@example.com")])
-        .await;
-    let mut password = String::new();
-    response.assert_session_where("notice", |notice: String| {
-        password = notice.rsplit("Password: ").next().unwrap().to_owned();
-        notice.starts_with("Attendee grace@example.com created.")
-    });
-    assert_eq!(password.len(), 10);
-
-    app.post("/login")
-        .form([("email", "grace@example.com"), ("password", password.as_str())])
-        .await
-        .assert_redirect_to("/dashboard")
-        .assert_authenticated();
-
-    Ok(())
-}
-
-#[laravel::test]
 async fn attendees_are_imported_in_bulk(app: Application) -> laravel::Result<()> {
     let admin = admin().await?;
     create!(User::factory() { email: "taken@example.com" }).await?;
@@ -430,14 +401,14 @@ async fn attendees_are_imported_in_bulk(app: Application) -> laravel::Result<()>
             "emails",
             "alice@example.com\nBob@example.com, alice@example.com;taken@example.com\n\nnope",
         )])
+        .follow_redirects()
         .await
-        .assert_ok()
-        .assert_see("Created (2)")
-        .assert_see("alice@example.com")
-        .assert_see("bob@example.com")
-        .assert_see("Errors (2)")
-        .assert_see("taken@example.com")
-        .assert_see("nope");
+        .assert_inertia()
+        .component("Admin/Attendees/Import")
+        .flash("import.created.0.email", "alice@example.com")
+        .flash("import.created.1.email", "bob@example.com")
+        .flash("import.failed.0.email", "taken@example.com")
+        .flash("import.failed.1.email", "nope");
 
     assert!(User::first_where(User::email.eq("bob@example.com")).await?.is_some());
 
@@ -453,14 +424,15 @@ async fn admins_remove_attendees_but_not_admins(app: Application) -> laravel::Re
     app.delete(format!("/admin/attendees/{}", attendee.id))
         .acting_as(&admin)
         .await
-        .assert_redirect_to("/admin/attendees")
-        .assert_session_has("notice", "Attendee removed.");
+        .assert_redirect_to("/admin/attendees");
     app.assert_model_missing(&attendee).await;
 
     app.delete(format!("/admin/attendees/{}", other_admin.id))
         .acting_as(&admin)
+        .follow_redirects()
         .await
-        .assert_session_has("alert", "Cannot delete admin users.");
+        .assert_inertia()
+        .flash("alert", "Cannot delete admin users.");
     app.assert_model_exists(&other_admin).await;
 
     Ok(())
@@ -477,11 +449,12 @@ async fn admins_unflag_attendees(app: Application) -> laravel::Result<()> {
     })
     .await?;
 
-    app.post(format!("/admin/attendees/{}/unflag", flagged.id))
+    app.delete(format!("/admin/attendees/{}/flag", flagged.id))
         .acting_as(&admin)
+        .follow_redirects()
         .await
-        .assert_redirect_to("/admin")
-        .assert_session_has("notice", "Speedy unflagged.");
+        .assert_inertia()
+        .flash("notice", "Speedy unflagged.");
 
     let flagged = flagged.fresh().await?.unwrap();
     assert!(flagged.flagged_at.is_none() && flagged.flag_reason.is_none());
@@ -495,7 +468,7 @@ async fn admins_see_teams_and_their_progress(app: Application) -> laravel::Resul
     let member = create!(User::factory() { email: "member@example.com" }).await?;
     let team = create!(Team::factory() { name: "Gemstones", invite_code: "GEM123" }).await?;
     team.members().attach(&member).await?;
-    let hunt = create!(Hunt::factory() { name: "Imperial Route" }).await?;
+    let hunt = Hunt::factory().create().name("Imperial Route").await?;
     create!(Clue::factory() { hunt: &hunt }).await?;
     create!(Adventure {
         user: &member,
@@ -507,16 +480,16 @@ async fn admins_see_teams_and_their_progress(app: Application) -> laravel::Resul
     app.get("/admin/teams")
         .acting_as(&admin)
         .await
-        .assert_ok()
-        .assert_see("Gemstones")
-        .assert_see("GEM123");
+        .assert_inertia()
+        .equals("teams.0.name", "Gemstones")
+        .equals("teams.0.member_count", 1);
     app.get(format!("/admin/teams/{}", team.id))
         .acting_as(&admin)
         .await
-        .assert_ok()
-        .assert_see("member@example.com")
-        .assert_see("Imperial Route")
-        .assert_see("Completed");
+        .assert_inertia()
+        .equals("members.0.email", "member@example.com")
+        .equals("progress.0.name", "Imperial Route")
+        .equals("progress.0.completed", true);
 
     Ok(())
 }

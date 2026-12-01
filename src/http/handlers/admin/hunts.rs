@@ -1,12 +1,14 @@
 use laravel::db::Json;
+use laravel::head::{self, Head};
 use laravel::http::UploadedFile;
+use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::storage;
-use laravel::view::View;
+use serde_json::json;
 
 use crate::http::handlers::admin::{difficulties, hunt_statuses, hunt_types};
-use crate::models::{Clue, Difficulty, Hunt, HuntStatus, HuntType, Location};
+use crate::models::{Clue, Difficulty, Hunt, HuntStatus, HuntType};
 use crate::support::split_list;
 
 pub const TREASURE_IMAGE_DIRECTORY: &str = "treasure-images";
@@ -35,25 +37,37 @@ pub struct HuntForm {
     treasure_image: Option<UploadedFile>,
 }
 
-pub async fn index() -> laravel::Result<View> {
+pub async fn index() -> laravel::Result<Page> {
+    head::merge(Head::new().title("Hunts"));
     let hunts = Hunt::query().order_by(Hunt::created_at.desc()).get().await?;
 
-    Ok(view("admin.hunts.index", data! { hunts }))
+    Ok(inertia::render("Admin/Hunts/Index", props! { hunts }))
 }
 
-pub async fn show(hunt: Hunt) -> laravel::Result<View> {
-    let clues = Clue::query()
+pub async fn show(hunt: Hunt) -> laravel::Result<Page> {
+    head::merge(Head::new().title(&hunt.name));
+    let clues: Vec<_> = Clue::query()
         .filter(Clue::hunt_id.eq(hunt.id))
         .with(Clue::location)
         .order_by(Clue::id)
         .get()
-        .await?;
-    let locations: Vec<Location> = clues.iter().map(|clue| (*clue.location).clone()).collect();
+        .await?
+        .into_iter()
+        .map(|clue| {
+            json!({
+                "id": clue.id,
+                "difficulty": clue.difficulty,
+                "text": clue.prompt(),
+                "location": { "id": clue.location.id, "name": clue.location.name },
+            })
+        })
+        .collect();
 
-    Ok(view("admin.hunts.show", data! { hunt, clues, locations }))
+    Ok(inertia::render("Admin/Hunts/Show", props! { hunt, clues }))
 }
 
-pub async fn create() -> View {
+pub async fn create() -> Page {
+    head::merge(Head::new().title("New Hunt"));
     form(None)
 }
 
@@ -67,11 +81,13 @@ pub async fn store(Valid(input): Valid<HuntForm>) -> laravel::Result<Redirect> {
         })
         .await?;
     }
+    inertia::flash("notice", "Hunt was successfully created.")?;
 
-    Ok(redirect!(show, &hunt).with("notice", "Hunt was successfully created."))
+    Ok(redirect!(show, &hunt))
 }
 
-pub async fn edit(hunt: Hunt) -> View {
+pub async fn edit(hunt: Hunt) -> Page {
+    head::merge(Head::new().title(format!("Edit {}", hunt.name)));
     form(Some(hunt))
 }
 
@@ -88,8 +104,9 @@ pub async fn update(mut hunt: Hunt, Valid(input): Valid<HuntForm>) -> laravel::R
         })
         .await?;
     }
+    inertia::flash("notice", "Hunt was successfully updated.")?;
 
-    Ok(redirect!(show, &hunt).with("notice", "Hunt was successfully updated."))
+    Ok(redirect!(show, &hunt))
 }
 
 pub async fn destroy(hunt: Hunt) -> laravel::Result<Redirect> {
@@ -98,16 +115,15 @@ pub async fn destroy(hunt: Hunt) -> laravel::Result<Redirect> {
     if let Some(path) = image {
         storage::delete(&path).await?;
     }
+    inertia::flash("notice", "Hunt was successfully deleted.")?;
 
-    Ok(redirect!(index)
-        .with("notice", "Hunt was successfully deleted.")
-        .status(303))
+    Ok(redirect!(index))
 }
 
-fn form(hunt: Option<Hunt>) -> View {
-    view(
-        "admin.hunts.form",
-        data! {
+fn form(hunt: Option<Hunt>) -> Page {
+    inertia::render(
+        "Admin/Hunts/Form",
+        props! {
             hunt,
             statuses => hunt_statuses(),
             difficulties => difficulties(),

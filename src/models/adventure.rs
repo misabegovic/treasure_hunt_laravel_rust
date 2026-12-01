@@ -1,3 +1,4 @@
+use laravel::auth::{Access, policy};
 use laravel::db::{Condition, Json};
 use laravel::model::{BelongsTo, IntoCreate, create, factory, model, update};
 use laravel::prelude::*;
@@ -141,6 +142,39 @@ async fn hunt_clue_ids(hunt_id: i64) -> laravel::Result<Vec<i64>> {
         .order_by(Clue::id)
         .pluck(Clue::id)
         .await
+}
+
+pub struct AdventurePolicy;
+
+#[policy]
+impl AdventurePolicy {
+    fn before(user: &User) -> Option<bool> {
+        user.admin.then_some(true)
+    }
+
+    /// Players see only their own adventures; another player's answers 404, as if it didn't exist.
+    pub fn view(user: &User, adventure: &Adventure) -> Access {
+        AdventurePolicy::owned(user, adventure)
+    }
+
+    pub fn play(user: &User, adventure: &Adventure) -> Access {
+        AdventurePolicy::owned(user, adventure)
+    }
+
+    /// Only admins (granted by `before`) may claim a clue without being at the location.
+    pub fn force_claim(_user: &User, _adventure: &Adventure) -> bool {
+        false
+    }
+}
+
+impl AdventurePolicy {
+    fn owned(user: &User, adventure: &Adventure) -> Access {
+        if adventure.user_id == user.id {
+            Access::allow()
+        } else {
+            Access::deny_as_not_found()
+        }
+    }
 }
 
 #[factory(Adventure)]

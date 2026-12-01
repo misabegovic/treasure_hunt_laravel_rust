@@ -1,3 +1,4 @@
+use laravel::inertia;
 use laravel::model::update;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
@@ -14,6 +15,7 @@ pub async fn destroy(Params(id): Params<i64>) -> laravel::Result<Redirect> {
         flag_reason: None::<String>
     })
     .await?;
+    inertia::flash("notice", format!("{} unflagged.", user.display_name()))?;
 
-    Ok(redirect!(dashboard::show).with("notice", format!("{} unflagged.", user.display_name())))
+    Ok(redirect!(dashboard::show))
 }

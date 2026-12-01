@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
-use laravel::prelude::*;
-use laravel::view::View;
+use laravel::head::{self, Head};
+use laravel::inertia::{self, Page, props};
 use serde::Serialize;
 
 use crate::models::{Adventure, AdventureStatus, Clue, Hunt, HuntStatus, Location, User};
@@ -24,7 +24,8 @@ struct Stats {
     adventures_completed: u64,
 }
 
-pub async fn show() -> laravel::Result<View> {
+pub async fn show() -> laravel::Result<Page> {
+    head::merge(Head::new().title("Admin"));
     let flagged_users = User::query()
         .filter(User::flagged_at.is_not_null())
         .order_by(User::flagged_at.desc())
@@ -70,7 +71,7 @@ pub async fn show() -> laravel::Result<View> {
         })
         .collect();
 
-    Ok(view("admin.dashboard", data! { stats, flagged_users }))
+    Ok(inertia::render("Admin/Dashboard", props! { stats, flagged_users }))
 }
 
 fn unique_tags(tag_lists: Vec<laravel::db::Json<Vec<String>>>) -> usize {

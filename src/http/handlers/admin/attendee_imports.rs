@@ -1,8 +1,10 @@
+use laravel::head::{self, Head};
+use laravel::inertia::{self, Page};
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::validation::{Validate, ValidationError};
-use laravel::view::View;
 use serde::Serialize;
+use serde_json::json;
 
 use crate::http::handlers::admin::attendees::PASSWORD_LENGTH;
 use crate::models::User;
@@ -33,12 +35,14 @@ struct Failed {
     errors: Vec<String>,
 }
 
-pub async fn create() -> View {
-    view("admin.attendees.import", ())
+/// The import form; after an import it also shows each generated password (once, as flash data).
+pub async fn create() -> Page {
+    head::merge(Head::new().title("Bulk Import Attendees"));
+    inertia::render("Admin/Attendees/Import", ())
 }
 
-/// Registers every pasted email address, reporting each generated password (shown only once).
-pub async fn store(Valid(input): Valid<Import>) -> laravel::Result<View> {
+/// Registers every pasted email address with a generated password.
+pub async fn store(Valid(input): Valid<Import>) -> laravel::Result<Redirect> {
     let mut created = Vec::new();
     let mut failed = Vec::new();
 
@@ -71,5 +75,7 @@ pub async fn store(Valid(input): Valid<Import>) -> laravel::Result<View> {
         }
     }
 
-    Ok(view("admin.attendees.import_results", data! { created, failed }))
+    inertia::flash("import", json!({ "created": created, "failed": failed }))?;
+
+    Ok(redirect!(create))
 }

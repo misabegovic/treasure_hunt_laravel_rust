@@ -7,6 +7,4 @@ pub mod manifests;
 pub mod pages;
 pub mod sessions;
 pub mod stats;
-pub mod team_invite_codes;
-pub mod team_memberships;
-pub mod teams;
+pub mod team;

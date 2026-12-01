@@ -1,0 +1,62 @@
+# A complete self-hosted setup: `docker compose up --build`, then open http://localhost:8000.
+# Set APP_KEY (generate with `cargo run -- key:generate --show`) and change the Reverb secrets.
+# In production, put HTTPS in front of the app and Reverb, and set the VITE_REVERB_* build args
+# to the public Reverb address.
+
+x-app: &app
+    build:
+        context: .
+        args:
+            VITE_REVERB_APP_KEY: ${REVERB_APP_KEY:-treasure-hunt-key}
+            VITE_REVERB_HOST: ${REVERB_PUBLIC_HOST:-localhost}
+            VITE_REVERB_PORT: ${REVERB_PUBLIC_PORT:-8080}
+            VITE_REVERB_SCHEME: ${REVERB_PUBLIC_SCHEME:-http}
+    environment: &env
+        APP_KEY: ${APP_KEY:?Set APP_KEY}
+        APP_URL: ${APP_URL:-http://localhost:8000}
+        DATABASE_URL: postgres://treasure:treasure@db/treasure_hunt
+        BROADCAST_CONNECTION: reverb
+        REVERB_APP_ID: ${REVERB_APP_ID:-treasure-hunt}
+        REVERB_APP_KEY: ${REVERB_APP_KEY:-treasure-hunt-key}
+        REVERB_APP_SECRET: ${REVERB_APP_SECRET:-change-me}
+        REVERB_HOST: reverb
+        REVERB_PORT: 8080
+        REVERB_SCHEME: http
+    depends_on:
+        db:
+            condition: service_healthy
+    restart: unless-stopped
+
+services:
+    app:
+        <<: *app
+        ports: ['8000:8000']
+        volumes: ['storage:/app/storage/app']
+
+    queue:
+        <<: *app
+        command: ['./treasure-hunt', 'queue:work']
+        environment:
+            <<: *env
+            RUN_MIGRATIONS: 'false'
+
+    reverb:
+        <<: *app
+        command: ['./treasure-hunt', 'reverb:start']
+        ports: ['8080:8080']
+
+    db:
+        image: postgres:18-alpine
+        environment:
+            POSTGRES_USER: treasure
+            POSTGRES_PASSWORD: treasure
+            POSTGRES_DB: treasure_hunt
+        volumes: ['postgres:/var/lib/postgresql/data']
+        healthcheck:
+            test: ['CMD', 'pg_isready', '-U', 'treasure']
+            interval: 5s
+            retries: 10
+
+volumes:
+    postgres:
+    storage:

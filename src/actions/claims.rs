@@ -1,6 +1,7 @@
 use laravel::db;
 use laravel::model::update;
 
+use crate::events::{AdventureProgressed, LeaderboardChanged, TeamChanged};
 use crate::models::{Adventure, Team, User};
 
 /// Claims the adventure's current clue with the token from a successful location check, or
@@ -32,7 +33,19 @@ pub async fn claim(
         })
         .await?;
 
-        share_with_team(&adventure).await?;
+        let advanced = share_with_team(&adventure).await?;
+
+        for adventure_id in advanced {
+            AdventureProgressed { adventure_id }.dispatch().await?;
+        }
+        if let Some(team) = team_of(adventure.user_id).await? {
+            TeamChanged { team_id: team.id }.dispatch().await?;
+        }
+        LeaderboardChanged {
+            hunt_id: Some(adventure.hunt_id),
+        }
+        .dispatch()
+        .await?;
 
         Ok(Ok(()))
     })
@@ -70,13 +83,15 @@ async fn verify_token(
     Ok(Ok(()))
 }
 
-/// Gives the clue just solved to every teammate who is playing the same hunt...
-async fn share_with_team(adventure: &Adventure) -> laravel::Result<()> {
+/// Gives the clue just solved to every teammate who is playing the same hunt, returning the
+/// teammates' adventures that moved on...
+async fn share_with_team(adventure: &Adventure) -> laravel::Result<Vec<i64>> {
+    let mut advanced = Vec::new();
     let Some(solved_clue_id) = adventure.solved_clue_ids.last().copied() else {
-        return Ok(());
+        return Ok(advanced);
     };
     let Some(team) = team_of(adventure.user_id).await? else {
-        return Ok(());
+        return Ok(advanced);
     };
 
     let teammate_ids: Vec<i64> = team
@@ -100,9 +115,10 @@ async fn share_with_team(adventure: &Adventure) -> laravel::Result<()> {
         let mut solved = teammate_adventure.solved_clue_ids.0.clone();
         solved.push(solved_clue_id);
         teammate_adventure.advance_to(solved).await?;
+        advanced.push(teammate_adventure.id);
     }
 
-    Ok(())
+    Ok(advanced)
 }
 
 async fn team_of(user_id: i64) -> laravel::Result<Option<Team>> {
@@ -147,6 +163,11 @@ pub async fn sync_new_member(team: &Team, new_member: &User) -> laravel::Result<
         }
 
         adventure.advance_to(solved).await?;
+        AdventureProgressed {
+            adventure_id: adventure.id,
+        }
+        .dispatch()
+        .await?;
     }
 
     Ok(())

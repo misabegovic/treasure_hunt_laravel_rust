@@ -1,3 +1,4 @@
+use laravel::inertia;
 use laravel::model::update;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
@@ -13,8 +14,9 @@ pub async fn store(mut hunt: Hunt) -> laravel::Result<Redirect> {
         treasure_claimed_by: "Admin"
     })
     .await?;
+    inertia::flash("notice", "Treasure marked as claimed.")?;
 
-    Ok(redirect!(hunts::show, &hunt).with("notice", "Treasure marked as claimed."))
+    Ok(redirect!(hunts::show, &hunt))
 }
 
 /// Makes the treasure available again, for example after a mistaken claim.
@@ -24,8 +26,7 @@ pub async fn destroy(mut hunt: Hunt) -> laravel::Result<Redirect> {
         treasure_claimed_by: None::<String>
     })
     .await?;
+    inertia::flash("notice", "Treasure marked as available.")?;
 
-    Ok(redirect!(hunts::show, &hunt)
-        .with("notice", "Treasure marked as available.")
-        .status(303))
+    Ok(redirect!(hunts::show, &hunt))
 }

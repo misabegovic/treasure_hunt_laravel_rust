@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 
-@source '../views';
 @source '../js';
+@source '../views';
 
 @source not '../../src';
 @source not '../../storage';
@@ -35,14 +35,4 @@
     --color-warm-200: #e7e5e4;
     --color-warm-800: #292524;
     --color-warm-900: #1c1917;
-}
-
-.toast-visible {
-    opacity: 1 !important;
-    transform: translateY(0) !important;
-}
-
-.htmx-request.htmx-indicator,
-.htmx-request .htmx-indicator {
-    opacity: 1;
 }

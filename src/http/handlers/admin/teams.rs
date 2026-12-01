@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
-use laravel::prelude::*;
-use laravel::view::View;
+use laravel::head::{self, Head};
+use laravel::inertia::{self, Page, props};
 use serde::Serialize;
 
 use crate::actions::progress::Progress;
@@ -27,7 +27,8 @@ struct HuntProgress {
     completed: bool,
 }
 
-pub async fn index() -> laravel::Result<View> {
+pub async fn index() -> laravel::Result<Page> {
+    head::merge(Head::new().title("Teams"));
     let teams = Team::query()
         .with_count(Team::members)
         .order_by(Team::created_at.desc())
@@ -41,10 +42,11 @@ pub async fn index() -> laravel::Result<View> {
         })
         .collect();
 
-    Ok(view("admin.teams.index", data! { teams }))
+    Ok(inertia::render("Admin/Teams/Index", props! { teams }))
 }
 
-pub async fn show(team: Team) -> laravel::Result<View> {
+pub async fn show(team: Team) -> laravel::Result<Page> {
+    head::merge(Head::new().title(&team.name));
     let memberships = TeamMembership::query()
         .filter(TeamMembership::team_id.eq(team.id))
         .with(TeamMembership::user)
@@ -64,7 +66,7 @@ pub async fn show(team: Team) -> laravel::Result<View> {
 
     let progress = hunt_progress(&member_ids).await?;
 
-    Ok(view("admin.teams.show", data! { team, members, progress }))
+    Ok(inertia::render("Admin/Teams/Show", props! { team, members, progress }))
 }
 
 async fn hunt_progress(member_ids: &[i64]) -> laravel::Result<Vec<HuntProgress>> {

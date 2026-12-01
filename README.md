@@ -26,8 +26,8 @@ Players walk the city with their phones, and each clue unlocks when they get clo
    ```
    The working notes behind those hunts, including the hint policy (never name the place in a hint) and how radii were tuned per landmark, live in the Rails repository under [`db/data/`](https://github.com/Ruby-Austria/treasure_hunt/tree/main/db/data).
 4. **Deploy.** The app is a single binary plus `public/` and `resources/views/`:
-   - **Docker**: the included `Dockerfile` builds a production image that migrates on start. Provide `APP_KEY` and `DATABASE_URL`.
-   - **Railway**: `railway.toml` is included. Create a project from this repo, add a PostgreSQL plugin, and set `APP_KEY`.
+   - **Docker Compose**: `APP_KEY=base64:... docker compose up --build` runs the app (with SSR), the queue worker, a Reverb WebSocket server and PostgreSQL. It migrates on start.
+   - **Railway**: `railway.toml` is included. Create a project from this repo, add a PostgreSQL plugin, set `APP_KEY`, and add services for `queue:work` and `reverb:start`, or use managed Reverb.
 
    A conference's traffic is a few hundred phones, so a small box is plenty.
 
@@ -37,7 +37,7 @@ Players walk the city with their phones, and each clue unlocks when they get clo
 - **Temperature feedback**: cold, closer, warm and hot hints on distance.
 - **Hints**: revealed at random, one every 30 minutes.
 - **Team play**: invite codes, shared progress, and joining merges your progress with the crew's.
-- **Live leaderboard**: per-hunt rankings, with your own position always visible.
+- **Live leaderboard**: per-hunt rankings that update in real time, with your own position always visible. Teammates' claims move your adventure on live.
 - **Treasure endgame**: solving every clue reveals the treasure location, access code and photo, watermarked with the player's email.
 - **Admin UI**: hunts, clues, locations, attendees (bulk import), teams, treasure claims.
 - **Installable PWA**: a web app manifest, a service worker and an offline page.
@@ -46,7 +46,8 @@ Players walk the city with their phones, and each clue unlocks when they get clo
 
 - Rust ≥ 1.99, [`laravel-rust`](https://crates.io/crates/laravel-rust) 0.1 (Axum + Tokio)
 - PostgreSQL
-- MiniJinja views + HTMX + small vanilla JS modules, Tailwind CSS v4 via Vite
+- Inertia v3 + React + TypeScript, Tailwind CSS v4 via Vite Plus, server-side rendering
+- Live leaderboard and team progress over WebSockets (Reverb)
 
 How the port maps onto the Rails app, and every deliberate difference, is recorded in [`docs/decisions.md`](docs/decisions.md).
 
@@ -55,11 +56,13 @@ How the port maps onto the Rails app, and every deliberate difference, is record
 ```bash
 cp .env.example .env            # set DATABASE_URL
 cargo run -- key:generate       # writes APP_KEY to .env
-npm install && npm run build    # frontend assets (or `npm run dev:vite` while developing)
+npm install
 cargo run -- migrate --seed     # tables + the admin user
 cargo run -- db:seed rubyconf_austria   # optional: the Vienna example hunts
-cargo run                       # http://127.0.0.1:8000
+npm run dev                     # server + queue worker + Vite on http://127.0.0.1:8000
+cargo run -- reverb:start       # in another terminal: WebSockets for the live leaderboard
 cargo test                      # the test suite (the database user must be able to create databases)
+npm run types:check && npm run check    # frontend typecheck, lint and format
 ```
 
 The default admin login after seeding is `admin@treasurehunt.io` / `admin123456`. Override it with `ADMIN_PASSWORD`, and change it immediately in production.

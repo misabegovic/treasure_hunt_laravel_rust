@@ -6,6 +6,8 @@ Records what was decided for the port and why, especially every place where this
 
 ## D-001: Stack (2026-12-01)
 
+> The frontend bullet is superseded by D-009: the app now uses Inertia + React.
+
 - **Framework:** `laravel-rust` 0.1 (beta) on Rust ≥ 1.99. Pre-1.0 releases may break APIs, so the crate stays pinned to `0.1` until an upgrade is planned.
 - **Frontend:** server-rendered MiniJinja views + HTMX + small vanilla JS modules, Tailwind CSS v4 via Vite. This is the closest match to the Rails app's Hotwire (Turbo + Stimulus) approach. The skeleton's Inertia/React stack and the `inertia` Cargo feature are removed (`default-features = false`, features `database-postgres` and `minijinja`).
 - **Database:** PostgreSQL, same as the Rails app.
@@ -29,6 +31,8 @@ The schema is a fresh design, not data-compatible with the Rails database:
 - Conference branding moves from `config/conference.yml` to `CONFERENCE_*` environment variables (`src/config/conference.rs`), with the RubyConf Austria values as defaults.
 
 ## D-004: Player flow (2026-12-01)
+
+> The URL, JSON-endpoint and vanilla-JS bullets are superseded by D-009. The game rules still hold.
 
 - **URLs match the Rails app** (`/hunts/{id}`, `POST /hunts/{id}/adventures`, `/adventures/{id}/check_location`, `claim_clue`, `force_claim`, `increment_hint_usage`, `DELETE /adventures/{id}/abandon`) so links, bookmarks and the PWA cache keep working. Following the framework's conventions, each non-CRUD operation lives in its own sub-resource handler module (`adventures::location_checks`, `claims`, `forced_claims`, `hints`, `abandonments`).
 - **Rails services became plain async functions** in `src/actions/` (`anti_cheat`, `location_check`, `claims`, `hints`, `leaderboard`) with the same rules: 150 m accuracy limit, 3 s between checks, 2-minute claim tokens, a 30-minute hint cooldown, and team propagation on claim.
@@ -62,6 +66,8 @@ The schema is a fresh design, not data-compatible with the Rails database:
 
 ## D-007: PWA, error pages, example data and deploy (2026-12-01)
 
+> The error-page and deploy bullets are updated by D-009.
+
 - **PWA**: `/manifest` (and `/manifest.json`) is generated from the conference config. The network-first service worker is a static `public/service-worker.js`, served at `/service-worker.js` rather than Rails' `/service-worker`, and falls back to `public/offline.html`.
 - **Error pages** are MiniJinja views (`resources/views/errors/404.html`, `419.html`, `4xx.html`, `5xx.html`). They keep the Rails copy and look, but are branded from the conference config instead of hard-coded. Rails' `422` "session expired" page maps to Laravel's `419` (CSRF mismatch).
 - **The RubyConf Austria example** isn't re-typed by hand: the Rails `examples/rubyconf-austria/seeds.rb` was executed against in-memory stand-ins for the models and exported to `examples/rubyconf-austria/hunts.json` (2 hunts, 34 locations, 39 clues). The `rubyconf_austria` seeder loads it idempotently, matching hunts by name, locations by name and city, and clues by hunt and location. Seeding in file order keeps Rails' play order, since clues are played by id.
@@ -74,3 +80,17 @@ The schema is a fresh design, not data-compatible with the Rails database:
 - **`allow_browser versions: :modern`** (Rails' 406 page for old browsers). The app uses only widely supported browser APIs, and blocking browsers at a conference costs more than it saves.
 - **The `stats_counter` Stimulus controller.** No Rails view used it. The `/stats` endpoint it polled is ported.
 - **The landing page hunt count** is now live (`approved` hunts) instead of the hard-coded "02".
+
+## D-009: Inertia + React, the Laravel for Rust way (2026-12-01)
+
+The first port kept Rails' server-rendered approach (MiniJinja + HTMX). At the owner's request, the frontend and the HTTP layer were rebuilt the way a Laravel for Rust application is meant to be built:
+
+- **Frontend: Inertia v3 + React + TypeScript + Tailwind CSS v4 on Vite Plus**, from the framework skeleton. Every page is a React component under `resources/js/pages/`, including the admin area (`Admin/*`). `resources/views/app.html` is the only template. Shared props (`auth.user`, `auth.team`, `conference`, `status`) come from `HandleInertiaRequests`, and history encryption is on, so the back button can't show private pages after logout.
+- **Laravel resource routes instead of Rails URLs.** Gameplay actions are sub-resources: `POST /adventures/{id}/location-checks`, `/claims`, `/forced-claims`, `/hints` and `/abandonments`, plus `POST /hunts/{id}/adventures`. Team actions are single resources: `/team`, `/team/create`, `POST|DELETE /team/membership`, `PUT /team/invite-code`. Admin URLs use kebab-case (`/hunts/{id}/treasure-claim`, `DELETE /attendees/{id}/flag`). The stats endpoint moved to `/api/stats` and the manifest to `/manifest.webmanifest`.
+- **Inertia-native gameplay, no JSON API.** A location check redirects back with its result (temperature and claim token) as Inertia flash data (`check`). Claims, hints and refusals (anti-cheat, an expired or invalid token, the hint cooldown) come back as validation errors on `location`, `claim_token` and `hint`. Admin-only debug details travel inside the same flash. Messages use `inertia::flash("notice" | "alert", ..)` and render as toasts.
+- **Policies.** `AdventurePolicy` (view, play and force_claim, with a `before` hook that lets admins do everything) answers 404 for another player's adventure, as Rails' scoped find did. `HuntPolicy` (view, start, view_treasure) and `AdminPolicy` (access) guard the admin area. Non-admins now get a **403** in the admin area instead of Rails' redirect home with an alert, and unapproved hunts answer **404** instead of redirecting.
+- **Live props over Reverb.** Claims, adventure starts and abandons, and team joins and leaves dispatch broadcast events through the queue. The leaderboard (`boards`) and the dashboard's explorers listen on the public `leaderboard` channel. An adventure's `play` prop listens on `private-adventures.{id}`, so a teammate's claim moves your screen on. The team page listens on `private-teams.{id}`. Private channels are authorized by the policies in `src/routes/channels.rs`. Without a Reverb key at build time, the client simply doesn't subscribe and pages work as before.
+- **SSR.** `npm run build:ssr` builds `bootstrap/ssr/app.js`. With `INERTIA_SSR=true`, pages arrive fully rendered, and per-page titles and meta come from `laravel::head` (`with_head` defaults from the conference config, `head::merge` in handlers, `noindex` for the admin area and error pages).
+- **Errors** render through the Inertia `Error` page. A form whose CSRF token expired goes back to its page with a `status` notice instead of showing a 419 page.
+- **Bulk-import results** are flashed (`import`) and shown on the import page after a redirect, instead of a page rendered from the POST. A single attendee's generated password is flashed as `credentials`.
+- **Deploy:** one image runs the web server (with the SSR server beside it), the queue worker that delivers broadcasts, and `reverb:start`. `docker-compose.yml` wires all of them to PostgreSQL. The framework describes `reverb:start` as a development server and recommends managed Reverb (Laravel Cloud) in production: point `BROADCAST_CONNECTION` and the `REVERB_*` / `VITE_REVERB_*` settings at it to switch.

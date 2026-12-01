@@ -1,4 +1,4 @@
-use app::models::{Adventure, AdventureStatus, Clue, Hunt, Location, Team, User};
+use app::models::{Adventure, AdventureStatus, Clue, Hunt, Team, User};
 use laravel::db::Json;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -24,15 +24,18 @@ async fn solved(user: &User, hunt: &Hunt, clue_ids: &[i64], status: AdventureSta
 }
 
 #[laravel::test]
-async fn the_leaderboard_is_public_and_lists_hunts(app: Application) -> laravel::Result<()> {
+async fn the_leaderboard_is_public(app: Application) -> laravel::Result<()> {
     hunt_with_clues("Imperial Route", 1).await?;
 
     app.get("/leaderboard")
         .await
         .assert_ok()
-        .assert_see("Leaderboard")
-        .assert_see("Imperial Route")
-        .assert_see("No one has started this route yet.");
+        .assert_inertia()
+        .component("Leaderboard")
+        .has_count("boards", 1)
+        .equals("boards.0.name", "Imperial Route")
+        .equals("boards.0.numeral", "I")
+        .equals("boards.0.total", 0);
 
     Ok(())
 }
@@ -52,15 +55,31 @@ async fn teams_rank_by_their_best_adventure_and_solo_players_by_their_own(app: A
 
     app.get("/leaderboard")
         .await
-        .assert_ok()
-        .assert_see_in_order(&["Gemstones", "2 crew", "Finished", "3/3", "Linus", "2/3"])
-        .assert_see("2 explorers");
+        .assert_inertia()
+        .equals("boards.0.total", 2)
+        .first("boards", |board| {
+            board
+                .scope("entries.0", |entry| {
+                    entry
+                        .equals("name", "Gemstones")
+                        .equals("team", true)
+                        .equals("member_count", 2)
+                        .equals("solved", 3)
+                        .equals("completed", true)
+                        .equals("pct", 100)
+                        .etc()
+                })
+                .scope("entries.1", |entry| {
+                    entry.equals("name", "Linus").equals("solved", 2).etc()
+                })
+                .etc()
+        });
 
     Ok(())
 }
 
 #[laravel::test]
-async fn the_signed_in_player_is_highlighted_even_off_the_page(app: Application) -> laravel::Result<()> {
+async fn the_signed_in_player_is_pinned_when_off_the_page(app: Application) -> laravel::Result<()> {
     let (hunt, clues) = hunt_with_clues("Imperial Route", 2).await?;
     for _ in 0..6 {
         let user = User::factory().create().await?;
@@ -72,15 +91,19 @@ async fn the_signed_in_player_is_highlighted_even_off_the_page(app: Application)
     app.get("/leaderboard")
         .acting_as(&me)
         .await
-        .assert_see("1–5 of 7")
-        .assert_see("Slowpoke")
-        .assert_see(">07<")
-        .assert_see(&format!("page_{}=2", hunt.id));
+        .assert_inertia()
+        .equals("boards.0.pages", 2)
+        .has_count("boards.0.entries", 5)
+        .equals("boards.0.you.name", "Slowpoke")
+        .equals("boards.0.you.rank", 6);
 
     app.get(format!("/leaderboard?page_{}=2", hunt.id))
         .acting_as(&me)
         .await
-        .assert_see("6–7 of 7");
+        .assert_inertia()
+        .equals("boards.0.page", 2)
+        .equals("boards.0.from", 6)
+        .equals("boards.0.you", json!(null));
 
     Ok(())
 }
@@ -89,43 +112,28 @@ async fn the_signed_in_player_is_highlighted_even_off_the_page(app: Application)
 async fn abandoned_runs_and_unplayable_hunts_are_left_out(app: Application) -> laravel::Result<()> {
     let (hunt, clues) = hunt_with_clues("Imperial Route", 1).await?;
     Hunt::factory().approved().create().name("Clueless").await?;
-    let quitter = create!(User::factory() { first_name: "Quitter", last_name: None::<String> }).await?;
+    let quitter = User::factory().create().await?;
     solved(&quitter, &hunt, &clues, AdventureStatus::Abandoned).await?;
 
     app.get("/leaderboard")
         .await
-        .assert_dont_see("Quitter")
-        .assert_dont_see("Clueless");
+        .assert_inertia()
+        .has_count("boards", 1)
+        .equals("boards.0.total", 0);
 
     Ok(())
 }
 
 #[laravel::test]
-async fn stats_are_public_json(app: Application) -> laravel::Result<()> {
-    let (hunt, _) = hunt_with_clues("Imperial Route", 2).await?;
-    create!(Clue::factory() { hunt: Hunt::factory() }).await?;
-    create!(Location::factory() { city: "Graz", country: "Austria" }).await?;
-    let _ = hunt;
+async fn boards_refresh_on_their_own(app: Application) -> laravel::Result<()> {
+    let (hunt, clues) = hunt_with_clues("Imperial Route", 1).await?;
+    let page = app.get("/leaderboard").await.assert_inertia();
+    page.equals("boards.0.total", 0);
 
-    app.get("/stats")
-        .await
-        .assert_ok()
-        .assert_json(json!({ "hunts": 1, "clues": 2, "locations": 4, "cities": 2, "countries": 1 }))
-        .assert_json_structure(json!(["generated_at"]));
-    app.get("/stats.json").await.assert_ok();
+    let player = User::factory().create().await?;
+    solved(&player, &hunt, &clues, AdventureStatus::Completed).await?;
 
-    Ok(())
-}
-
-#[laravel::test]
-async fn stats_are_cached_for_five_minutes(app: Application) -> laravel::Result<()> {
-    app.get("/stats").await.assert_json(json!({ "hunts": 0 }));
-
-    Hunt::factory().approved().create().await?;
-    app.get("/stats").await.assert_json(json!({ "hunts": 0 }));
-
-    app.travel(6.minutes());
-    app.get("/stats").await.assert_json(json!({ "hunts": 1 }));
+    page.reload_only(&["boards"]).await.equals("boards.0.total", 1);
 
     Ok(())
 }

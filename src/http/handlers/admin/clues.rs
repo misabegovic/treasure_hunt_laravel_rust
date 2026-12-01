@@ -1,8 +1,9 @@
 use laravel::db::Json;
+use laravel::head::{self, Head};
+use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::validation::invalid;
-use laravel::view::View;
 
 use crate::http::handlers::admin::{Choice, difficulties};
 use crate::models::{Clue, Difficulty, Hunt, Location};
@@ -30,7 +31,8 @@ pub struct ClueFilter {
     hunt_id: Option<i64>,
 }
 
-pub async fn index(Query(filter): Query<ClueFilter>) -> laravel::Result<View> {
+pub async fn index(Query(filter): Query<ClueFilter>) -> laravel::Result<Page> {
+    head::merge(Head::new().title("Clues"));
     let mut query = Clue::query()
         .with((Clue::hunt, Clue::location))
         .order_by(Clue::created_at.desc());
@@ -39,17 +41,19 @@ pub async fn index(Query(filter): Query<ClueFilter>) -> laravel::Result<View> {
     }
     let clues = query.get().await?;
 
-    Ok(view("admin.clues.index", data! { clues }))
+    Ok(inertia::render("Admin/Clues/Index", props! { clues }))
 }
 
-pub async fn show(clue: Clue) -> laravel::Result<View> {
+pub async fn show(clue: Clue) -> laravel::Result<Page> {
+    head::merge(Head::new().title(clue.title.clone().unwrap_or_else(|| "Clue".to_owned())));
     let hunt = Hunt::find_or_fail(clue.hunt_id).await?;
     let location = Location::find_or_fail(clue.location_id).await?;
 
-    Ok(view("admin.clues.show", data! { clue, hunt, location }))
+    Ok(inertia::render("Admin/Clues/Show", props! { clue, hunt, location }))
 }
 
-pub async fn create(Query(filter): Query<ClueFilter>) -> laravel::Result<View> {
+pub async fn create(Query(filter): Query<ClueFilter>) -> laravel::Result<Page> {
+    head::merge(Head::new().title("New Clue"));
     form(None, filter.hunt_id).await
 }
 
@@ -58,11 +62,13 @@ pub async fn store(Valid(input): Valid<ClueForm>) -> laravel::Result<Redirect> {
 
     let hints = Json(split_list(input.hints.as_deref()));
     let clue = create!(Clue { hints, ..input }).await?;
+    inertia::flash("notice", "Clue was successfully created.")?;
 
-    Ok(redirect!(show, &clue).with("notice", "Clue was successfully created."))
+    Ok(redirect!(show, &clue))
 }
 
-pub async fn edit(clue: Clue) -> laravel::Result<View> {
+pub async fn edit(clue: Clue) -> laravel::Result<Page> {
+    head::merge(Head::new().title("Edit Clue"));
     form(Some(clue), None).await
 }
 
@@ -71,19 +77,19 @@ pub async fn update(mut clue: Clue, Valid(input): Valid<ClueForm>) -> laravel::R
 
     let hints = Json(split_list(input.hints.as_deref()));
     update!(clue { hints, ..input }).await?;
+    inertia::flash("notice", "Clue was successfully updated.")?;
 
-    Ok(redirect!(show, &clue).with("notice", "Clue was successfully updated."))
+    Ok(redirect!(show, &clue))
 }
 
 pub async fn destroy(clue: Clue) -> laravel::Result<Redirect> {
     clue.delete().await?;
+    inertia::flash("notice", "Clue was successfully deleted.")?;
 
-    Ok(redirect!(index)
-        .with("notice", "Clue was successfully deleted.")
-        .status(303))
+    Ok(redirect!(index))
 }
 
-async fn form(clue: Option<Clue>, hunt_id: Option<i64>) -> laravel::Result<View> {
+async fn form(clue: Option<Clue>, hunt_id: Option<i64>) -> laravel::Result<Page> {
     let hunts: Vec<Choice> = Hunt::query()
         .order_by(Hunt::name)
         .get()
@@ -98,11 +104,10 @@ async fn form(clue: Option<Clue>, hunt_id: Option<i64>) -> laravel::Result<View>
         .into_iter()
         .map(|location| Choice::new(location.id, location.name))
         .collect();
-    let hints = clue.as_ref().map(|clue| clue.hints.join(", ")).unwrap_or_default();
 
-    Ok(view(
-        "admin.clues.form",
-        data! { clue, hunt_id, hints, hunts, locations, difficulties => difficulties() },
+    Ok(inertia::render(
+        "Admin/Clues/Form",
+        props! { clue, hunt_id, hunts, locations, difficulties => difficulties() },
     ))
 }
 

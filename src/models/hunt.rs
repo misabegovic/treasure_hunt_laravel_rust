@@ -1,10 +1,11 @@
+use laravel::auth::{Access, policy};
 use laravel::db::{Condition, Json};
 use laravel::model::{Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{Adventure, Clue, Difficulty};
+use crate::models::{Adventure, AdventureStatus, Clue, Difficulty, User};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -79,9 +80,53 @@ impl Hunt {
         self.treasure_claimed_at.is_some()
     }
 
+    /// Whether the player, or anyone on their team, completed this hunt...
+    pub async fn finished_by(&self, user: &User) -> laravel::Result<bool> {
+        let player_ids = match user.team().await? {
+            Some(team) => team.members().query().pluck(User::id).await?,
+            None => vec![user.id],
+        };
+
+        Adventure::query()
+            .filter(Adventure::user_id.is_in(player_ids) & Adventure::hunt_id.eq(self.id))
+            .filter(Adventure::status.eq(AdventureStatus::Completed))
+            .exists()
+            .await
+    }
+
     /// Clue ids in play order. Clues are played in creation (id) order, as in the Rails app...
     pub async fn clue_ids(&self) -> laravel::Result<Vec<i64>> {
         self.clues().order_by(Clue::id).pluck(Clue::id).await
+    }
+}
+
+pub struct HuntPolicy;
+
+#[policy]
+impl HuntPolicy {
+    /// Anyone may read an approved hunt's brief; drafts and archived hunts look missing.
+    pub fn view(user: Option<&User>, hunt: &Hunt) -> Access {
+        if hunt.status == HuntStatus::Approved || user.is_some_and(|user| user.admin) {
+            Access::allow()
+        } else {
+            Access::deny_as_not_found()
+        }
+    }
+
+    pub fn start(_user: &User, hunt: &Hunt) -> Access {
+        if hunt.status == HuntStatus::Approved {
+            Access::allow()
+        } else {
+            Access::deny_as_not_found()
+        }
+    }
+
+    /// The treasure photo is for admins and for players whose team finished the hunt.
+    pub async fn view_treasure(user: &User, hunt: &Hunt) -> laravel::Result<Access> {
+        if user.admin || hunt.finished_by(user).await? {
+            return Ok(Access::allow());
+        }
+        Ok(Access::deny_as_not_found())
     }
 }
 

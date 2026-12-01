@@ -1,6 +1,6 @@
 # Laravel for Rust Application
 
-TreasureHunt — a location-based treasure hunt platform for conferences, ported from the Rails app at https://github.com/Ruby-Austria/treasure_hunt to Laravel for Rust. Server-rendered MiniJinja views + HTMX + small vanilla JS modules, Tailwind CSS v4, PostgreSQL.
+TreasureHunt — a location-based treasure hunt platform for conferences, ported from the Rails app at https://github.com/Ruby-Austria/treasure_hunt to Laravel for Rust. Inertia v3 + React + TypeScript + Tailwind CSS v4 (Vite Plus) with server-side rendering, policies for authorization, live props over Reverb, PostgreSQL.
 
 Read `docs/decisions.md` for what was ported, what changed versus Rails, and why.
 
@@ -9,18 +9,21 @@ Read `docs/decisions.md` for what was ported, what changed versus Rails, and why
 - `src/app.rs` — Application configuration (`Application::configure()`), migrations, auth, routing, and middleware.
 - `src/routes/` — Route definitions (`web.rs`, `api.rs`, `channels.rs`).
 - `src/http/handlers/` — Request handlers organized by resource.
-- `src/http/middleware/` — Application middleware.
+- `src/http/middleware/` — Application middleware (`HandleInertiaRequests` shares `auth`, `conference`, `status`; `require_admin`).
+- `src/policies.rs` — `AdminPolicy`; model policies (`AdventurePolicy`, `HuntPolicy`) live in their model files.
 - `src/actions/` — Game domain operations (location checks, claims, hints, team sync).
 - `src/models/` — Database models and factories.
 - `src/config/` — Application configuration structs.
 - `src/console/` — Console commands.
-- `src/events/` & `src/listeners/` — Application events and listeners.
+- `src/events/` — Broadcast events (`LeaderboardChanged`, `AdventureProgressed`, `TeamChanged`) that drive Inertia live props; channels are authorized in `src/routes/channels.rs`.
 - `database/migrations/` — SQL migrations.
-- `resources/views/` — MiniJinja templates (`layouts/`, one folder per resource, `admin/`).
-- `resources/js/` — Vite entry (`app.js`) and small vanilla JS modules (e.g. the adventure GPS client).
+- `resources/views/app.html` — The Inertia root view.
+- `resources/js/pages/` — Inertia React pages (`Admin/*` for the admin area); `layouts/`, `components/`, `lib/`, `types/` alongside.
 - `tests/` — Feature and direct component tests (`#[laravel::test]`).
 
 ## Domain
+
+- Gameplay is Inertia-native: forms post to resource handlers that redirect back with flash data (`check`, `notice`, `alert`, `credentials`, `import`) or validation errors; there is no JSON API besides `/api/stats`.
 
 - **Hunt**: a route of clues. Only `approved` hunts with at least one clue are playable. Players see clues in id order.
 - **Location**: a real place with coordinates and an unlock radius. A **Clue** links a hunt to a location with a riddle, hints and a fun fact.
@@ -34,7 +37,10 @@ Read `docs/decisions.md` for what was ported, what changed versus Rails, and why
 - Run app commands: `laravel <command>` (e.g. `laravel route:list`, `laravel list`, `laravel migrate`), or `cargo run -- <command>` if the `laravel` CLI is not installed
 - Lint Rust: `cargo clippy --all-targets`
 - Format Rust: `cargo fmt`
-- Build frontend assets: `npm run build`
+- Run everything locally: `laravel dev` (server, queue worker, Vite) plus `laravel reverb:start` for live props
+- Typecheck frontend: `npm run types:check`
+- Lint/format frontend: `npm run check` / `npm run check:fix`
+- Build frontend assets: `npm run build` (or `npm run build:ssr` for SSR)
 - Seed the Vienna example hunts: `cargo run -- db:seed rubyconf_austria`
 
 ## Conventions
@@ -55,4 +61,4 @@ Load the relevant skill under `.agents/skills/` when working on these areas:
 - `auth-and-authorization` — Session/request authentication, auth pages, `#[policy]` structs, and permission checks.
 - `queues-and-workflows` — Queued jobs, durable workflows, events, listeners, and scheduled tasks.
 - `testing-laravel-rust-apps` — Writing feature tests, database/factory/seeder setup, faking subsystems, and testing jobs and scheduled code directly.
-- Views: read `views.md` and `templates.md` in the framework docs; render with `view("resource.action", data! { .. })` and use `.fragment(..)` for HTMX partials.
+- `inertia-frontend` — Building Inertia v3 + React + TypeScript pages, forms, shared props, and Vite Plus assets.

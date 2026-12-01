@@ -1,17 +1,21 @@
 use laravel::auth::Authenticated;
-use laravel::prelude::*;
-use laravel::view::View;
+use laravel::broadcast::Channel;
+use laravel::head::{self, Head};
+use laravel::inertia::{self, Page, props};
 use serde::Serialize;
 
-use crate::actions::leaderboard::{self, Overall};
+use crate::actions::leaderboard;
 use crate::actions::progress::Progress;
+use crate::events::LeaderboardChanged;
 use crate::models::{Adventure, AdventureStatus, Hunt, User};
 
 const ROUTE_NUMERALS: [&str; 6] = ["I", "II", "III", "IV", "V", "VI"];
 
 #[derive(Serialize)]
 struct Route {
-    hunt: Hunt,
+    id: i64,
+    name: String,
+    description: Option<String>,
     numeral: &'static str,
     state: &'static str,
     adventure_id: Option<i64>,
@@ -20,46 +24,66 @@ struct Route {
 
 #[derive(Serialize)]
 struct Explorer {
-    #[serde(flatten)]
-    entry: Overall,
+    name: String,
+    team: bool,
+    total_solved: usize,
     is_current: bool,
 }
 
 #[laravel::auth::page(home)]
-pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<View> {
-    let team = user.team().await?;
+pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+    head::merge(Head::new().title("Dashboard"));
+
     let adventures = user
         .adventures()
         .filter(Adventure::status.is_in([AdventureStatus::InProgress, AdventureStatus::Completed]))
         .order_by(Adventure::updated_at.desc())
         .get()
         .await?;
-    let hunts = Hunt::query()
-        .filter(Hunt::is_playable())
-        .with_count(Hunt::clues)
-        .order_by(Hunt::name)
-        .get()
-        .await?;
-
-    let explorers: Vec<Explorer> = leaderboard::overall(&hunts, 5)
+    let routes: Vec<Route> = playable_hunts()
         .await?
-        .into_iter()
-        .map(|entry| Explorer {
-            is_current: leaderboard::is_current(&entry.name, entry.team, &user, team.as_ref()),
-            entry,
-        })
-        .collect();
-
-    let routes: Vec<Route> = hunts
         .into_iter()
         .enumerate()
         .map(|(index, hunt)| route(hunt, index, &adventures))
         .collect();
 
-    Ok(view(
-        "dashboard.show",
-        data! { routes, explorers, team, greeting => greeting(&user) },
+    let user_id = user.id;
+    Ok(inertia::render(
+        "Dashboard",
+        props! {
+            greeting => greeting(&user),
+            routes,
+            explorers => inertia::defer(async move || explorers(user_id).await)
+                .live(inertia::on_channel::<LeaderboardChanged>(Channel::public("leaderboard")?)),
+        },
     ))
+}
+
+async fn playable_hunts() -> laravel::Result<Vec<Hunt>> {
+    Hunt::query()
+        .filter(Hunt::is_playable())
+        .with_count(Hunt::clues)
+        .order_by(Hunt::name)
+        .get()
+        .await
+}
+
+/// The top five teams or solo players across every hunt...
+async fn explorers(user_id: i64) -> laravel::Result<Vec<Explorer>> {
+    let user = User::find_or_fail(user_id).await?;
+    let team = user.team().await?;
+    let hunts = playable_hunts().await?;
+
+    Ok(leaderboard::overall(&hunts, 5)
+        .await?
+        .into_iter()
+        .map(|entry| Explorer {
+            is_current: leaderboard::is_current(&entry.name, entry.team, &user, team.as_ref()),
+            name: entry.name,
+            team: entry.team,
+            total_solved: entry.total_solved,
+        })
+        .collect())
 }
 
 fn route(hunt: Hunt, index: usize, adventures: &[Adventure]) -> Route {
@@ -67,18 +91,18 @@ fn route(hunt: Hunt, index: usize, adventures: &[Adventure]) -> Route {
     let completed = adventures.iter().find(|a| a.hunt_id == hunt.id && a.is_completed());
     let adventure = active.or(completed);
 
-    let state = match (active, completed) {
-        (Some(_), _) => "active",
-        (None, Some(_)) => "done",
-        _ => "idle",
-    };
-
     Route {
+        id: hunt.id,
         numeral: ROUTE_NUMERALS.get(index).copied().unwrap_or(""),
-        state,
+        state: match (active, completed) {
+            (Some(_), _) => "active",
+            (None, Some(_)) => "done",
+            _ => "idle",
+        },
         adventure_id: adventure.map(|a| a.id),
         progress: Progress::new(adventure.map_or(0, Adventure::solved_count), hunt.clues.count()),
-        hunt,
+        name: hunt.name,
+        description: hunt.description,
     }
 }
 

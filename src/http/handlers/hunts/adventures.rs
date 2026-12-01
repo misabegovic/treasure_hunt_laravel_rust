@@ -1,19 +1,19 @@
 use laravel::auth::Authenticated;
+use laravel::inertia;
 use laravel::model::create;
 use laravel::prelude::*;
 
+use crate::events::LeaderboardChanged;
 use crate::http::handlers::{adventures, hunts};
-use crate::models::{Adventure, Hunt, User};
+use crate::models::{Adventure, Hunt, HuntPolicy, User};
 
-pub async fn store(Authenticated(user): Authenticated<User>, Params(id): Params<i64>) -> laravel::Result<Redirect> {
-    let hunt = Hunt::query()
-        .filter(Hunt::id.eq(id) & Hunt::is_approved())
-        .first_or_fail()
-        .await?;
+/// Starts the hunt on its first clue, or resumes the player's adventure already in progress.
+pub async fn store(Authenticated(user): Authenticated<User>, hunt: Hunt) -> laravel::Result<Redirect> {
+    user.authorize(HuntPolicy::start, &hunt).await?;
 
-    let clue_ids = hunt.clue_ids().await?;
-    let Some(first_clue_id) = clue_ids.first().copied() else {
-        return Ok(redirect!(hunts::show, hunt.id).with("alert", "This hunt has no clues yet and cannot be started."));
+    let Some(first_clue_id) = hunt.clue_ids().await?.first().copied() else {
+        inertia::flash("alert", "This hunt has no clues yet and cannot be started.")?;
+        return Ok(redirect!(hunts::show, &hunt));
     };
 
     let existing = user
@@ -22,8 +22,8 @@ pub async fn store(Authenticated(user): Authenticated<User>, Params(id): Params<
         .first()
         .await?;
     if let Some(existing) = existing {
-        return Ok(redirect!(adventures::show, &existing)
-            .with("notice", "You already have an active adventure for this hunt!"));
+        inertia::flash("notice", "You already have an active adventure for this hunt!")?;
+        return Ok(redirect!(adventures::show, &existing));
     }
 
     let adventure = create!(Adventure {
@@ -32,6 +32,8 @@ pub async fn store(Authenticated(user): Authenticated<User>, Params(id): Params<
         current_clue_id: first_clue_id
     })
     .await?;
+    LeaderboardChanged { hunt_id: Some(hunt.id) }.dispatch().await?;
+    inertia::flash("notice", "Adventure started! Good luck!")?;
 
-    Ok(redirect!(adventures::show, &adventure).with("notice", "Adventure started! Good luck!"))
+    Ok(redirect!(adventures::show, &adventure))
 }

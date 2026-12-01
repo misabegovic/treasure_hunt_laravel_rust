@@ -1,45 +1,42 @@
 use laravel::auth::Authenticated;
+use laravel::inertia;
 use laravel::prelude::*;
-use serde_json::{Value, json};
+use laravel::validation::invalid;
 
 use crate::actions::claims;
-use crate::http::handlers::adventures::authorize;
-use crate::http::handlers::adventures::location_checks::error;
-use crate::models::{Adventure, User};
+use crate::models::{Adventure, AdventurePolicy, User};
 
 #[laravel::input]
 #[validate(authenticated)]
 pub struct ClaimClue {
-    claim_token: Option<String>,
+    #[validate(required)]
+    claim_token: String,
 }
 
+/// Claims the current clue with the token from a successful location check.
 pub async fn store(
     Authenticated(user): Authenticated<User>,
     adventure: Adventure,
     Valid(input): Valid<ClaimClue>,
-) -> laravel::Result<(StatusCode, Json<Value>)> {
-    authorize(&user, &adventure)?;
+) -> laravel::Result<Redirect> {
+    user.authorize(AdventurePolicy::play, &adventure).await?;
 
-    claimed(
-        adventure.id,
-        claims::claim(adventure.id, input.claim_token.as_deref(), false).await?,
-    )
-    .await
-}
-
-pub(super) async fn claimed(
-    adventure_id: i64,
-    outcome: Result<(), &'static str>,
-) -> laravel::Result<(StatusCode, Json<Value>)> {
-    if let Err(message) = outcome {
-        return Ok(error(StatusCode::UNAUTHORIZED, message));
+    if let Err(message) = claims::claim(adventure.id, Some(&input.claim_token), false).await? {
+        invalid!(claim_token => message);
     }
 
-    let adventure = Adventure::find_or_fail(adventure_id).await?;
-    let all_solved = adventure.all_clues_solved().await?;
+    claimed(adventure.id).await
+}
 
-    Ok((
-        StatusCode::OK,
-        Json(json!({ "success": true, "all_solved": all_solved })),
-    ))
+/// Flashes the result of a successful claim and returns to the adventure.
+pub(super) async fn claimed(adventure_id: i64) -> laravel::Result<Redirect> {
+    let adventure = Adventure::find_or_fail(adventure_id).await?;
+    let message = if adventure.all_clues_solved().await? {
+        "Route cleared!"
+    } else {
+        "Clue claimed!"
+    };
+    inertia::flash("notice", message)?;
+
+    Ok(Redirect::back())
 }
