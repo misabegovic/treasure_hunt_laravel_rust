@@ -20,6 +20,14 @@ Read `docs/decisions.md` for what was ported, what changed versus Rails, and why
 - `resources/js/` — Vite entry (`app.js`) and small vanilla JS modules (e.g. the adventure GPS client).
 - `tests/` — Feature and direct component tests (`#[laravel::test]`).
 
+## Domain
+
+- **Hunt**: a route of clues. Only `approved` hunts with at least one clue are playable. Players see clues in id order.
+- **Location**: a real place with coordinates and an unlock radius. A **Clue** links a hunt to a location with a riddle, hints and a fun fact.
+- **Adventure**: one player's run of a hunt (`in_progress`, `completed`, `abandoned`), tracking solved clue ids, revealed hints and claim tokens. At most one per user and hunt is in progress.
+- **Team**: players sharing progress. Claims propagate to teammates' in-progress adventures on the same hunt.
+- Game rules live in `src/actions/` (`anti_cheat`, `location_check`, `claims`, `hints`, `leaderboard`).
+
 ## Commands
 
 - Run tests: `cargo test` (filter by name, e.g. `cargo test posts`)
@@ -27,6 +35,7 @@ Read `docs/decisions.md` for what was ported, what changed versus Rails, and why
 - Lint Rust: `cargo clippy --all-targets`
 - Format Rust: `cargo fmt`
 - Build frontend assets: `npm run build`
+- Seed the Vienna example hunts: `cargo run -- db:seed rubyconf_austria`
 
 ## Conventions
 

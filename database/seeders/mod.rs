@@ -1,3 +1,7 @@
+mod rubyconf_austria;
+
+pub use rubyconf_austria::rubyconf_austria;
+
 use laravel::db::seeder;
 use laravel::model::create;
 

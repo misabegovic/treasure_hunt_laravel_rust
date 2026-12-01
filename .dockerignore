@@ -1,0 +1,11 @@
+/.git/
+/.github/
+/.env*
+/target/
+/node_modules/
+/public/build/
+/public/hot
+/storage/app/*
+/storage/logs/*
+/docs/
+/tests/

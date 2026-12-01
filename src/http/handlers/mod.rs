@@ -3,6 +3,7 @@ pub mod adventures;
 pub mod dashboard;
 pub mod hunts;
 pub mod leaderboard;
+pub mod manifests;
 pub mod pages;
 pub mod sessions;
 pub mod stats;

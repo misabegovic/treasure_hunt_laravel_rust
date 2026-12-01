@@ -59,3 +59,18 @@ The schema is a fresh design, not data-compatible with the Rails database:
   - A duplicate clue for the same hunt and location is a form error, not a database error.
 - **Treasure photos** (Rails Active Storage) are stored on the private `local` disk under `treasure-images/`. They're served by `GET /hunts/{id}/treasure_image` only to admins and to players whose team finished the hunt. Active Storage URLs were effectively public.
 - **Attendees** get a 10-character random password, shown once in the flash (single add) or in the import results table (bulk import), as in Rails. Bulk import splits on newlines, commas and semicolons, drops duplicates, and reports invalid or taken addresses per line.
+
+## D-007: PWA, error pages, example data and deploy (2026-12-01)
+
+- **PWA**: `/manifest` (and `/manifest.json`) is generated from the conference config. The network-first service worker is a static `public/service-worker.js`, served at `/service-worker.js` rather than Rails' `/service-worker`, and falls back to `public/offline.html`.
+- **Error pages** are MiniJinja views (`resources/views/errors/404.html`, `419.html`, `4xx.html`, `5xx.html`). They keep the Rails copy and look, but are branded from the conference config instead of hard-coded. Rails' `422` "session expired" page maps to Laravel's `419` (CSRF mismatch).
+- **The RubyConf Austria example** isn't re-typed by hand: the Rails `examples/rubyconf-austria/seeds.rb` was executed against in-memory stand-ins for the models and exported to `examples/rubyconf-austria/hunts.json` (2 hunts, 34 locations, 39 clues). The `rubyconf_austria` seeder loads it idempotently, matching hunts by name, locations by name and city, and clues by hunt and location. Seeding in file order keeps Rails' play order, since clues are played by id.
+- **Deploy**: a multi-stage `Dockerfile` (Node for assets, Rust for the release binary, slim Debian runtime) whose entrypoint runs `migrate --force` before serving (Rails ran `db:prepare`). It also ships a `railway.toml`. The Rails Kamal config isn't ported: Kamal can deploy this image as-is.
+- **Removed from the skeleton**: the Inertia/React frontend, the sample `inspire` command and its hourly schedule. The app has no scheduled work.
+
+## D-008: Not ported (2026-12-01)
+
+- **Rollbar error reporting.** Laravel for Rust logs every server failure through `tracing`. Hook up an error tracker with a tracing layer or `with_errors(|errors, _| errors.report_all(..))` when one is chosen.
+- **`allow_browser versions: :modern`** (Rails' 406 page for old browsers). The app uses only widely supported browser APIs, and blocking browsers at a conference costs more than it saves.
+- **The `stats_counter` Stimulus controller.** No Rails view used it. The `/stats` endpoint it polled is ported.
+- **The landing page hunt count** is now live (`approved` hunts) instead of the hard-coded "02".

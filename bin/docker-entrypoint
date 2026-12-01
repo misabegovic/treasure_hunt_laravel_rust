@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+
+# Migrate before serving, as Rails' db:prepare did. Skip with RUN_MIGRATIONS=false, for example
+# when several containers start at once and only one should migrate.
+if [ "${RUN_MIGRATIONS:-true}" = "true" ] && [ "$1" = "./treasure-hunt" ] && [ "$#" -eq 1 ]; then
+    ./treasure-hunt migrate --force
+fi
+
+exec "$@"

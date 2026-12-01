@@ -3,7 +3,8 @@ use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    adventures, dashboard, hunts, leaderboard, pages, sessions, stats, team_invite_codes, team_memberships, teams,
+    adventures, dashboard, hunts, leaderboard, manifests, pages, sessions, stats, team_invite_codes, team_memberships,
+    teams,
 };
 use crate::http::middleware::require_admin;
 use crate::routes::admin;
@@ -15,6 +16,8 @@ pub fn routes(route: &mut Router) {
     route.get("/leaderboard", leaderboard::index);
     route.get("/stats", stats::index);
     route.get("/stats.json", stats::index);
+    route.get("/manifest", manifests::show);
+    route.get("/manifest.json", manifests::show);
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", sessions::create);
