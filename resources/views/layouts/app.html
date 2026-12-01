@@ -2,12 +2,30 @@
 <html lang="en">
     <head>
         <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>{% block title %}{{ conference.name }} — Treasure Hunt{% endblock %}</title>
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <meta name="application-name" content="{{ conference.short_name }}">
+        <meta name="mobile-web-app-capable" content="yes">
+        <meta name="theme-color" content="{{ conference.theme_color }}">
         <meta name="csrf-token" content="{{ csrf_token() }}">
-        <title>{% block title %}{{ app_name }}{% endblock %}</title>
+
+        <link rel="icon" href="/icon.png?v=2" type="image/png">
+        <link rel="apple-touch-icon" href="/icon.png?v=2">
+        <link rel="manifest" href="/manifest.json">
+
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,400&family=JetBrains+Mono:wght@400;500&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
         {{ vite("resources/js/app.js") }}
+        {% block head %}{% endblock %}
     </head>
-    <body class="bg-stone-900 text-white min-h-screen">
+
+    <body class="bg-warm-900 text-white min-h-screen">
+        {% include "partials.nav" %}
+        {% include "partials.flash" %}
+
         {% block content %}{% endblock %}
     </body>
 </html>

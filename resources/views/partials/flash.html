@@ -1,0 +1,13 @@
+{# Toast notifications: a fixed overlay that doesn't affect page layout #}
+<div id="flash" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-full max-w-md px-4 flex flex-col gap-2 pointer-events-none" role="status" aria-live="polite">
+    {% if session("notice") %}
+        <div data-toast class="pointer-events-auto px-4 py-3 bg-emerald-500/15 text-emerald-200 ring-1 ring-emerald-500/30 backdrop-blur-md rounded-lg text-sm font-medium shadow-lg cursor-pointer opacity-0 -translate-y-2 transition-all duration-200">
+            {{ session("notice") }}
+        </div>
+    {% endif %}
+    {% if session("alert") %}
+        <div data-toast data-toast-delay="6000" class="pointer-events-auto px-4 py-3 bg-ruby-500/15 text-ruby-200 ring-1 ring-ruby-500/30 backdrop-blur-md rounded-lg text-sm font-medium shadow-lg cursor-pointer opacity-0 -translate-y-2 transition-all duration-200">
+            {{ session("alert") }}
+        </div>
+    {% endif %}
+</div>

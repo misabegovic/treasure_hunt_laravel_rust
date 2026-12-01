@@ -5,12 +5,17 @@ use crate::models::User;
 
 #[seeder(default, without_events)]
 pub async fn database() -> laravel::Result<()> {
-    // User::factory().count(10).create().await?;
+    let password = std::env::var("ADMIN_PASSWORD").unwrap_or_else(|_| "admin123456".to_owned());
 
-    create!(User::factory() {
-        name: "Test User",
-        email: "test@example.com",
-    })
+    User::first_or_create(
+        User::email.eq("admin@treasurehunt.io"),
+        create!(User {
+            first_name: "Admin",
+            password: &password,
+            admin: true,
+            ..
+        }),
+    )
     .await?;
 
     Ok(())
